@@ -40,14 +40,14 @@ describe('避難バッグの自動判定表示', () => {
 
   it('一時避難の目的と在庫提案理由を表示する', () => {
     render(<PracticalLoadout taskId="bag-primary" state={state} {...handlers} />);
-    expect(screen.getByText('AUTO IDENTIFIED・一時避難')).toBeInTheDocument();
+    expect(screen.getByText('自動選定・一時避難')).toBeInTheDocument();
     expect(screen.getByText(/移動中の最低限の水分/)).toBeInTheDocument();
     expect(screen.getByText('💊 常用薬')).toBeInTheDocument();
   });
 
   it('2次避難では一時避難への割当を除外して提案する', () => {
     render(<PracticalLoadout taskId="bag-secondary" state={state} {...handlers} />);
-    expect(screen.getByText('AUTO IDENTIFIED・2次避難')).toBeInTheDocument();
+    expect(screen.getByText('自動選定・2次避難')).toBeInTheDocument();
     expect(screen.getByText(/一時避難バッグへ先に割り当てた 2 単位を除外/)).toBeInTheDocument();
     expect(screen.getByText(/3本・1.80L/)).toBeInTheDocument();
     expect(screen.getByText(/避難生活で追加する水分/)).toBeInTheDocument();
@@ -66,6 +66,8 @@ describe('避難バッグの自動判定表示', () => {
 
   it('自動配置を押すと備蓄カードが移動し、容量比例のバッグ面を表示する', () => {
     render(<PracticalLoadout taskId="bag-primary" state={state} {...handlers} />);
+    expect(screen.getByText('容量配置プレビュー')).toBeInTheDocument();
+    expect(screen.getByText(/これは収納案です/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '自動配置を実行' })).toBeInTheDocument();
     expect(screen.queryByRole('listitem', { name: /飲料水 500ml 2本/ })).not.toBeInTheDocument();
 
@@ -146,5 +148,7 @@ describe('避難バッグの自動判定表示', () => {
     expect(stylesheet).toMatch(/\.bag-capacity-control input,\.modal input,\.modal select\{min-height:44px\}/);
     expect(stylesheet).toMatch(/\.packing-reference>summary\{min-height:44px\}/);
     expect(stylesheet).toMatch(/@media\(max-height:520px\)[\s\S]*?\.loadout-head>button\{width:44px;height:44px;min-height:44px;flex-basis:44px\}[\s\S]*?\.bag-planning-tabs button\{min-height:44px\}/);
+    expect(stylesheet).toContain('--bag-lining:#e8eadf');
+    expect(stylesheet).toMatch(/\.bag-inventory-grid\[data-surface="bag-lining"\]:before/);
   });
 });

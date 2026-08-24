@@ -22,7 +22,7 @@ describe('避難バッグ容量グリッド', () => {
 
   it('品名、数量、容量を読み上げ可能なアイテムボックスとして表示する', () => {
     render(<BagInventoryGrid items={[{ id: 'water', name: '飲料水', category: 'water', quantity: 2, unit: '本', totalMl: 1200 }]} usableCapacityMl={2000} />);
-    expect(screen.getByRole('list', { name: '避難バッグの容量配置' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: '避難バッグの容量配置' })).toHaveAttribute('data-surface', 'bag-lining');
     expect(screen.getByRole('listitem', { name: '飲料水 2本 収納容量1.20リットル' })).toBeInTheDocument();
     expect(screen.getByText('空き')).toBeInTheDocument();
   });

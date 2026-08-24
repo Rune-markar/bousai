@@ -49,7 +49,7 @@ export function buildBagInventoryLayout(items = [], usableCapacityMl = 0) {
 
 export default function BagInventoryGrid({ items = [], usableCapacityMl = 0, runId = 0, animate = false, compact = false, label = '避難バッグの容量配置' }) {
   const layout = buildBagInventoryLayout(items, usableCapacityMl);
-  return <div className={`bag-inventory-grid${compact ? ' compact' : ''}`} role="list" aria-label={label}>
+  return <div className={`bag-inventory-grid${compact ? ' compact' : ''}`} role="list" aria-label={label} data-surface="bag-lining">
     {layout.map((entry) => {
       const style = {
         left: `${entry.x}%`, top: `${entry.y}%`, width: `${entry.width}%`, height: `${entry.height}%`, '--pack-order': entry.order,
