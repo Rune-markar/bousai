@@ -1191,8 +1191,8 @@ describe('電力設計ページの導線', () => {
     const saved = createSeededState();
     saved.onboarding = { completed: true, completedAt: '2026-08-17T00:00:00.000Z' };
     saved.inventory = [
-      { ...saved.inventory[1], id: 'old-food', productId: 'manual:shared-food', name: '共有目標の保存食', quantity: 10, target: 10, expiry: '2026-09-01' },
-      { ...saved.inventory[1], id: 'new-food', productId: 'manual:shared-food', name: '共有目標の保存食', quantity: 10, target: 0, expiry: '2027-09-01' },
+      { ...saved.inventory[1], id: 'old-food', productId: 'manual:shared-food', name: '共有目標の保存食', quantity: 10, target: 10, expiry: '2098-09-01' },
+      { ...saved.inventory[1], id: 'new-food', productId: 'manual:shared-food', name: '共有目標の保存食', quantity: 10, target: 0, expiry: '2099-09-01' },
     ];
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
