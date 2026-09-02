@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "project": "Sonae Memo",
+  "notionPage": "https://app.notion.com/p/3ce01092fbe281b8b661d298253abe36",
+  "baselineBranch": "main",
+  "runtime": { "nodeMajor": 22 },
+  "requiredCommands": ["git", "node", "npm"],
+  "requiredEnvironment": [],
+  "bootstrapCommands": { "all": ["npm ci"] },
+  "verifyCommands": ["npm run check"],
+  "roles": {
+    "development": {},
+    "cloudflare-publisher": {},
+    "browser-device": {}
+  },
+  "deploy": { "authorizedRoles": ["cloudflare-publisher"] },
+  "sourcesOfTruth": {
+    "code": "GitHub / Rune-markar/bousai",
+    "operations": "Notion / Sonae Memo",
+    "productionData": "Published application storage and user-controlled exports"
+  },
+  "localOnlyTasks": ["PWA installation", "Camera and barcode checks", "Mobile browser verification"]
+}

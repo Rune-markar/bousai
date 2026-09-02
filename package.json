@@ -18,7 +18,11 @@
     "preview:demo": "vite preview --host 0.0.0.0 --mode demo",
     "test": "vitest run",
     "check": "npm run test && npm run build:local",
-    "check:demo": "npm run test && npm run build:demo"
+    "check:demo": "npm run test && npm run build:demo",
+    "remote:check": "node scripts/remote-environment.mjs check",
+    "remote:setup": "node scripts/remote-environment.mjs bootstrap",
+    "remote:verify": "node scripts/remote-environment.mjs verify",
+    "remote:guard-deploy": "node scripts/remote-environment.mjs guard-deploy"
   },
   "dependencies": {
     "@vitejs/plugin-react": "6.0.5",
