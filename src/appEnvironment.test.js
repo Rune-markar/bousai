@@ -7,6 +7,7 @@ describe('app environment separation', () => {
       id: 'local',
       storageKey: 'sonae-note-state-v1',
       appApiEnabled: true,
+      passkeyEnabled: true,
     });
   });
 
@@ -15,6 +16,7 @@ describe('app environment separation', () => {
     const demo = resolveAppEnvironment('demo');
 
     expect(demo.storageKey).not.toBe(local.storageKey);
+    expect(demo.passkeyEnabled).toBe(false);
     expect(demo.recoveryKeyPrefix).toBe('sonae-note-demo-state-v1-recovery');
     expect(demo.appApiEnabled).toBe(false);
   });

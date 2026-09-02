@@ -11,6 +11,10 @@ npm run dev
 
 `npm run dev` はローカル環境（`http://localhost:5173`）です。公開デモと同じ設定を確認するときは、別ターミナルで `npm run dev:demo`（`http://localhost:5174`）を起動できます。
 
+ローカル環境を初めて開くと、端末の顔・指紋・PINを使うパスキー登録画面が表示されます。`localhost` ではそのまま初回登録できます。外部公開する個人用ホストでは、乗っ取り防止のため `PASSKEY_SETUP_SECRET` に十分長い初回設定コードを設定し、HTTPSで起動してください。必要に応じて `PASSKEY_ORIGIN=https://sonae.example.com` と `PASSKEY_RP_ID=sonae.example.com` を固定できます。資格情報は既定で `.data/passkeys.json` に保存され、このディレクトリはGit管理されません。
+
+パスキーは管理画面へのアクセスを保護します。備蓄・家族・緊急連絡先のデータ本体は従来どおりブラウザの `localStorage` にあり、クラウド同期やサーバーバックアップは行いません。ブラウザの開発者権限や同一オリジン上の不正スクリプトからデータを暗号化する仕組みではないため、端末自体の画面ロックとJSONバックアップも併用してください。公開デモではパスキーAPIを無効にしています。
+
 ローカルとデモは、保存キー、ビルド出力、ポート、PWAキャッシュ、Node APIの接続可否を分離しています。従来の `sonae-note-state-v1` はローカル環境だけが引き継ぎ、デモは `sonae-note-demo-state-v1` を使います。詳しい境界は [環境分離の設計](docs/environment-separation.md) を参照してください。
 
 ## 検証

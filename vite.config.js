@@ -3,9 +3,11 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { handleProductApi, handleProductImageApi } from './server/productLookup.mjs';
 import { getAccessInfo } from './server/accessInfo.mjs';
+import { createPasskeyAuthHandler } from './server/passkeyAuth.mjs';
 import { resolveAppEnvironment } from './src/appEnvironment.js';
 
 function productApiPlugin() {
+  const handlePasskeyAuth = createPasskeyAuthHandler();
   return {
     name: 'sonae-product-api',
     configureServer(server) {
@@ -13,6 +15,7 @@ function productApiPlugin() {
         const match = req.url?.match(/^\/api\/products\/([^/?]+)/);
         if (match && req.method === 'GET') return handleProductApi(req, res, decodeURIComponent(match[1]));
         const requestUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+        if (await handlePasskeyAuth(req, res, requestUrl.pathname)) return;
         if (requestUrl.pathname === '/api/product-image' && req.method === 'GET') {
           return handleProductImageApi(req, res, requestUrl.searchParams.get('url') || '');
         }

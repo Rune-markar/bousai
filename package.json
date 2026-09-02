@@ -25,6 +25,8 @@
     "remote:guard-deploy": "node scripts/remote-environment.mjs guard-deploy"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^13.3.0",
+    "@simplewebauthn/server": "^13.3.3",
     "@vitejs/plugin-react": "6.0.5",
     "@zxing/browser": "0.2.1",
     "lucide-react": "1.31.0",

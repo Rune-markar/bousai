@@ -5,6 +5,7 @@ const ENVIRONMENTS = Object.freeze({
     storageKey: 'sonae-note-state-v1',
     backupFilenamePrefix: 'sonae-note',
     appApiEnabled: true,
+    passkeyEnabled: true,
     description: 'この端末のローカル環境',
   }),
   demo: Object.freeze({
@@ -13,6 +14,7 @@ const ENVIRONMENTS = Object.freeze({
     storageKey: 'sonae-note-demo-state-v1',
     backupFilenamePrefix: 'sonae-note-demo',
     appApiEnabled: false,
+    passkeyEnabled: false,
     description: '公開デモ専用の保存領域',
   }),
 });

@@ -4,6 +4,7 @@ import { extname, join, normalize, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { handleProductApi, handleProductImageApi } from './server/productLookup.mjs';
 import { getAccessInfo } from './server/accessInfo.mjs';
+import { createPasskeyAuthHandler } from './server/passkeyAuth.mjs';
 
 const defaultRoot = resolve(process.env.APP_DIST_DIR || 'dist');
 const defaultPort = Number(process.env.PORT || 4173);
@@ -40,13 +41,14 @@ function sendText(res, statusCode, body) {
   res.end(body);
 }
 
-export function createRequestHandler({ root = defaultRoot, appApiEnabled = true } = {}) {
+export function createRequestHandler({ root = defaultRoot, appApiEnabled = true, passkeyStorePath } = {}) {
   const staticRoot = resolve(root);
+  const handlePasskeyAuth = createPasskeyAuthHandler(passkeyStorePath ? { storePath: passkeyStorePath } : undefined);
 
   return async function requestHandler(req, res) {
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https://images.openfoodfacts.org; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), publickey-credentials-create=(self), publickey-credentials-get=(self)');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 
@@ -80,6 +82,7 @@ export function createRequestHandler({ root = defaultRoot, appApiEnabled = true 
         res.end(JSON.stringify(getAccessInfo(req)));
         return;
       }
+      if (appApiEnabled && await handlePasskeyAuth(req, res, pathname)) return;
 
       const requested = normalize(pathname).replace(/^(\.\.[/\\])+/, '');
       let file = resolve(staticRoot, `.${requested}`);

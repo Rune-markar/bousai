@@ -18,6 +18,20 @@ function get(port, path = '/', headers = {}) {
   });
 }
 
+function post(port, path, body = {}, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const payload = JSON.stringify(body);
+    const req = request({ hostname: '127.0.0.1', port, path, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), ...headers }, agent: false }, (res) => {
+      let responseBody = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { responseBody += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: responseBody }));
+    });
+    req.on('error', reject);
+    req.end(payload);
+  });
+}
+
 describe('production app server request validation', () => {
   let root;
   let server;
@@ -26,7 +40,7 @@ describe('production app server request validation', () => {
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'sonae-server-test-'));
     await writeFile(join(root, 'index.html'), '<!doctype html><title>fixture</title>', 'utf8');
-    server = createAppServer({ root });
+    server = createAppServer({ root, passkeyStorePath: join(root, 'private', 'passkeys.json') });
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(0, '127.0.0.1', resolve);
@@ -71,5 +85,18 @@ describe('production app server request validation', () => {
 
     expect(response.status).toBe(404);
     expect(response.body).toBe('Not found');
+  });
+
+  it('reports an unconfigured personal passkey store without exposing credentials', async () => {
+    const response = await get(port, '/api/passkey/status', { Accept: 'application/json' });
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({ enabled: true, configured: false, authenticated: false, bootstrapRequiresSecret: false });
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
+  it('rejects cross-origin passkey mutations', async () => {
+    const response = await post(port, '/api/passkey/register/options', {}, { Origin: 'https://attacker.example' });
+    expect(response.status).toBe(403);
+    expect(JSON.parse(response.body)).toEqual({ error: 'origin_mismatch' });
   });
 });

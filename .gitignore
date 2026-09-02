@@ -4,3 +4,4 @@ dist-demo/
 .playwright-cli/
 .worktrees/
 output/
+.data/

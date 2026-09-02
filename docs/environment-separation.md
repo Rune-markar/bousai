@@ -10,6 +10,7 @@
 | ビルド出力 | `dist/` | `dist-demo/` |
 | ブラウザ保存キー | `sonae-note-state-v1` | `sonae-note-demo-state-v1` |
 | Nodeアプリ内API | 有効 | 無効 |
+| パスキー個人管理 | 有効 | 無効 |
 | 商品検索 | 同一オリジンAPIを優先 | Open Food Factsへ直接接続 |
 | PWAキャッシュ接頭辞 | `sonae-note-local` | `sonae-note-demo` |
 
