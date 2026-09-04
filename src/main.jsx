@@ -17,6 +17,6 @@ registerSW({
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <PasskeyGate enabled={APP_ENVIRONMENT.passkeyEnabled}><App /></PasskeyGate>
+    <PasskeyGate enabled={APP_ENVIRONMENT.passkeyEnabled} offlineSessionKey={`${APP_ENVIRONMENT.storageKey}-passkey-session`}><App /></PasskeyGate>
   </StrictMode>,
 );

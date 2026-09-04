@@ -11,8 +11,35 @@ import {
 const CEREMONY_TTL_MS = 5 * 60 * 1000;
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const BODY_LIMIT = 256 * 1024;
-const ceremonies = new Map();
-const sessions = new Map();
+const MAX_CEREMONIES = 256;
+const MAX_SESSIONS = 256;
+
+export function createBoundedExpiringStore(limit) {
+  const entries = new Map();
+  const prune = (now = Date.now()) => {
+    for (const [key, value] of entries) {
+      if (!value || value.expiresAt <= now) entries.delete(key);
+    }
+  };
+  return {
+    get(key, now = Date.now()) {
+      const value = entries.get(key);
+      if (!value || value.expiresAt <= now) {
+        if (value) entries.delete(key);
+        return undefined;
+      }
+      return value;
+    },
+    set(key, value, now = Date.now()) {
+      prune(now);
+      entries.delete(key);
+      while (entries.size >= limit) entries.delete(entries.keys().next().value);
+      entries.set(key, value);
+    },
+    delete(key) { return entries.delete(key); },
+    get size() { return entries.size; },
+  };
+}
 
 const json = (res, statusCode, body, extraHeaders = {}) => {
   res.statusCode = statusCode;
@@ -38,11 +65,21 @@ const hash = (value) => createHash('sha256').update(String(value)).digest();
 
 const parseBody = (req) => new Promise((resolveBody, reject) => {
   let raw = '';
+  let size = 0;
+  let exceeded = false;
   req.on('data', (chunk) => {
+    if (exceeded) return;
+    size += Buffer.byteLength(chunk);
+    if (size > BODY_LIMIT) {
+      exceeded = true;
+      raw = '';
+      reject(Object.assign(new Error('body_too_large'), { statusCode: 413 }));
+      return;
+    }
     raw += chunk;
-    if (Buffer.byteLength(raw) > BODY_LIMIT) reject(Object.assign(new Error('body_too_large'), { statusCode: 413 }));
   });
   req.on('end', () => {
+    if (exceeded) return;
     try { resolveBody(raw ? JSON.parse(raw) : {}); } catch { reject(Object.assign(new Error('invalid_json'), { statusCode: 400 })); }
   });
   req.on('error', reject);
@@ -67,13 +104,6 @@ const credentialForVerify = (entry) => ({
   counter: entry.counter,
   transports: entry.transports,
 });
-const authenticated = (req) => {
-  const id = cookieValue(req, 'sonae_session');
-  const expiry = sessions.get(id);
-  if (!expiry || expiry <= Date.now()) { if (id) sessions.delete(id); return false; }
-  sessions.set(id, Date.now() + SESSION_TTL_MS);
-  return true;
-};
 const setupAllowed = (req, provided) => {
   const expected = process.env.PASSKEY_SETUP_SECRET;
   if (!expected) return isLocalRequest(req);
@@ -84,6 +114,30 @@ const setupAllowed = (req, provided) => {
 const sameOrigin = (req) => !req.headers.origin || new URL(req.headers.origin).origin === requestOrigin(req);
 
 export function createPasskeyAuthHandler({ storePath = defaultStorePath } = {}) {
+  const ceremonies = createBoundedExpiringStore(MAX_CEREMONIES);
+  const sessions = createBoundedExpiringStore(MAX_SESSIONS);
+  const authenticatedUntil = (req) => {
+    const id = cookieValue(req, 'sonae_session');
+    const current = sessions.get(id);
+    if (!current) return 0;
+    const expiresAt = Date.now() + SESSION_TTL_MS;
+    sessions.set(id, { expiresAt });
+    return expiresAt;
+  };
+  const issueSession = () => {
+    const id = token();
+    const expiresAt = Date.now() + SESSION_TTL_MS;
+    sessions.set(id, { expiresAt });
+    return { id, expiresAt };
+  };
+  const issueCeremony = (req, value) => {
+    const previousId = cookieValue(req, 'sonae_ceremony');
+    if (previousId) ceremonies.delete(previousId);
+    const id = token();
+    ceremonies.set(id, { ...value, expiresAt: Date.now() + CEREMONY_TTL_MS });
+    return id;
+  };
+
   return async function handlePasskeyAuth(req, res, pathname) {
     if (!pathname.startsWith('/api/passkey/')) return false;
     try {
@@ -91,22 +145,33 @@ export function createPasskeyAuthHandler({ storePath = defaultStorePath } = {}) 
       const configured = store.credentials.length > 0;
       const secure = requestOrigin(req).startsWith('https://');
       if (req.method === 'GET' && pathname === '/api/passkey/status') {
-        json(res, 200, { enabled: true, configured, authenticated: configured && authenticated(req), bootstrapRequiresSecret: !configured && !isLocalRequest(req) });
+        const sessionExpiresAt = configured ? authenticatedUntil(req) : 0;
+        const setupSecretConfigured = Boolean(process.env.PASSKEY_SETUP_SECRET);
+        json(res, 200, {
+          enabled: true,
+          configured,
+          authenticated: Boolean(sessionExpiresAt),
+          authenticatedUntil: sessionExpiresAt,
+          bootstrapRequiresSecret: !configured && setupSecretConfigured,
+          bootstrapAllowed: !configured && (isLocalRequest(req) || setupSecretConfigured),
+          recoveryAllowed: configured && setupSecretConfigured,
+        });
         return true;
       }
       if (req.method !== 'POST' || !sameOrigin(req)) { json(res, sameOrigin(req) ? 405 : 403, { error: sameOrigin(req) ? 'method_not_allowed' : 'origin_mismatch' }); return true; }
 
       if (pathname === '/api/passkey/register/options') {
         const body = await parseBody(req);
-        if (configured ? !authenticated(req) : !setupAllowed(req, body.setupSecret)) { json(res, 403, { error: configured ? 'authentication_required' : 'setup_secret_required' }); return true; }
+        const authenticated = configured && Boolean(authenticatedUntil(req));
+        const recoveryAuthorized = configured && body.recovery === true && Boolean(process.env.PASSKEY_SETUP_SECRET) && setupAllowed(req, body.setupSecret);
+        if (configured ? !authenticated && !recoveryAuthorized : !setupAllowed(req, body.setupSecret)) { json(res, 403, { error: configured && !body.recovery ? 'authentication_required' : 'setup_secret_required' }); return true; }
         const options = await generateRegistrationOptions({
           rpName: 'そなえメモ', rpID: rpIDFor(req), userName: 'owner', userDisplayName: 'そなえメモ管理者',
           userID: new TextEncoder().encode('sonae-owner'), attestationType: 'none', supportedAlgorithmIDs: [-7, -257],
           excludeCredentials: store.credentials.map(({ id, transports }) => ({ id, transports })),
           authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
         });
-        const ceremonyId = token();
-        ceremonies.set(ceremonyId, { type: 'register', challenge: options.challenge, expiresAt: Date.now() + CEREMONY_TTL_MS });
+        const ceremonyId = issueCeremony(req, { type: 'register', challenge: options.challenge, configuredAtIssue: configured, recoveryAuthorized });
         json(res, 200, options, { 'Set-Cookie': cookie('sonae_ceremony', ceremonyId, { maxAge: CEREMONY_TTL_MS / 1000, secure }) });
         return true;
       }
@@ -115,20 +180,21 @@ export function createPasskeyAuthHandler({ storePath = defaultStorePath } = {}) 
         const ceremonyId = cookieValue(req, 'sonae_ceremony');
         const ceremony = ceremonies.get(ceremonyId);
         ceremonies.delete(ceremonyId);
-        if (!ceremony || ceremony.type !== 'register' || ceremony.expiresAt <= Date.now()) { json(res, 400, { error: 'ceremony_expired' }); return true; }
+        if (!ceremony || ceremony.type !== 'register') { json(res, 400, { error: 'ceremony_expired' }); return true; }
+        if (ceremony.configuredAtIssue !== configured || (configured && !ceremony.recoveryAuthorized && !authenticatedUntil(req))) { json(res, 409, { error: 'registration_state_changed' }); return true; }
         const verification = await verifyRegistrationResponse({ response: body, expectedChallenge: ceremony.challenge, expectedOrigin: requestOrigin(req), expectedRPID: rpIDFor(req), requireUserVerification: true, supportedAlgorithmIDs: [-7, -257] });
         if (!verification.verified) { json(res, 400, { error: 'verification_failed' }); return true; }
         const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
         if (!store.credentials.some((entry) => entry.id === credential.id)) store.credentials.push({ id: credential.id, publicKey: Buffer.from(credential.publicKey).toString('base64url'), counter: credential.counter, transports: body.response?.transports || credential.transports || [], credentialDeviceType, credentialBackedUp, createdAt: new Date().toISOString() });
         saveStore(store, storePath);
-        const sessionId = token(); sessions.set(sessionId, Date.now() + SESSION_TTL_MS);
-        json(res, 200, { verified: true }, { 'Set-Cookie': cookie('sonae_session', sessionId, { secure }) });
+        const session = issueSession();
+        json(res, 200, { verified: true }, { 'Set-Cookie': cookie('sonae_session', session.id, { secure }) });
         return true;
       }
       if (pathname === '/api/passkey/authenticate/options') {
         if (!configured) { json(res, 409, { error: 'not_configured' }); return true; }
         const options = await generateAuthenticationOptions({ rpID: rpIDFor(req), userVerification: 'required', allowCredentials: store.credentials.map(({ id, transports }) => ({ id, transports })) });
-        const ceremonyId = token(); ceremonies.set(ceremonyId, { type: 'authenticate', challenge: options.challenge, expiresAt: Date.now() + CEREMONY_TTL_MS });
+        const ceremonyId = issueCeremony(req, { type: 'authenticate', challenge: options.challenge });
         json(res, 200, options, { 'Set-Cookie': cookie('sonae_ceremony', ceremonyId, { maxAge: CEREMONY_TTL_MS / 1000, secure }) });
         return true;
       }
@@ -136,12 +202,12 @@ export function createPasskeyAuthHandler({ storePath = defaultStorePath } = {}) 
         const body = await parseBody(req);
         const ceremonyId = cookieValue(req, 'sonae_ceremony'); const ceremony = ceremonies.get(ceremonyId); ceremonies.delete(ceremonyId);
         const entry = store.credentials.find((item) => item.id === body.id);
-        if (!ceremony || ceremony.type !== 'authenticate' || ceremony.expiresAt <= Date.now() || !entry) { json(res, 400, { error: 'ceremony_expired' }); return true; }
+        if (!ceremony || ceremony.type !== 'authenticate' || !entry) { json(res, 400, { error: 'ceremony_expired' }); return true; }
         const verification = await verifyAuthenticationResponse({ response: body, expectedChallenge: ceremony.challenge, expectedOrigin: requestOrigin(req), expectedRPID: rpIDFor(req), credential: credentialForVerify(entry), requireUserVerification: true });
         if (!verification.verified) { json(res, 401, { error: 'verification_failed' }); return true; }
         entry.counter = verification.authenticationInfo.newCounter; entry.lastUsedAt = new Date().toISOString(); saveStore(store, storePath);
-        const sessionId = token(); sessions.set(sessionId, Date.now() + SESSION_TTL_MS);
-        json(res, 200, { verified: true }, { 'Set-Cookie': cookie('sonae_session', sessionId, { secure }) });
+        const session = issueSession();
+        json(res, 200, { verified: true }, { 'Set-Cookie': cookie('sonae_session', session.id, { secure }) });
         return true;
       }
       if (pathname === '/api/passkey/logout') {

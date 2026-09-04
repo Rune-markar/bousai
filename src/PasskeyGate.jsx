@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 
@@ -11,30 +11,105 @@ const fetchJSON = async (url, options) => {
 
 const messageFor = (error) => {
   if (error?.name === 'NotAllowedError') return '端末での確認がキャンセルされたか、時間切れになりました。';
-  if (error?.code === 'setup_secret_required') return '初回設定コードが一致しません。';
+  if (error?.code === 'setup_secret_required') return '設定コードが一致しません。';
   if (error?.code === 'ceremony_expired') return '確認の有効時間が切れました。もう一度お試しください。';
   if (error?.code === 'authentication_required') return '先に登録済みのパスキーで本人確認してください。';
+  if (error?.code === 'registration_state_changed') return '別の登録が完了しました。画面を更新して本人確認してください。';
   return 'パスキーを確認できませんでした。安全な接続（HTTPS）と端末設定をご確認ください。';
 };
 
-export default function PasskeyGate({ children, enabled }) {
+const readOfflineSession = (key) => {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || 'null');
+    return value && typeof value === 'object' ? value : null;
+  } catch { return null; }
+};
+const writeOfflineSession = (key, value) => {
+  try {
+    if (value) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
+  } catch { /* The online session remains authoritative when storage is unavailable. */ }
+};
+
+export default function PasskeyGate({ children, enabled, offlineSessionKey = 'sonae-passkey-offline-session-v1' }) {
   const [status, setStatus] = useState(enabled ? null : { authenticated: true });
   const [setupSecret, setSetupSecret] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [managementOpen, setManagementOpen] = useState(false);
+  const [notice, setNotice] = useState('');
+  const manageButtonRef = useRef(null);
+  const closeButtonRef = useRef(null);
   const supported = browserSupportsWebAuthn();
 
-  const refresh = () => fetchJSON('/api/passkey/status').then(setStatus).catch(() => setStatus({ unavailable: true }));
-  useEffect(() => { if (enabled) refresh(); }, [enabled]);
+  const refresh = useCallback(async () => {
+    const storedSession = readOfflineSession(offlineSessionKey);
+    try {
+      const nextStatus = await fetchJSON('/api/passkey/status');
+      if (typeof nextStatus?.configured !== 'boolean' || typeof nextStatus?.authenticated !== 'boolean') throw new Error('invalid_status');
+      if (storedSession?.locked && nextStatus.authenticated) {
+        await fetchJSON('/api/passkey/logout', { method: 'POST' });
+        writeOfflineSession(offlineSessionKey, null);
+        setStatus({ ...nextStatus, authenticated: false, authenticatedUntil: 0 });
+        return;
+      }
+      const authenticatedUntil = Number(nextStatus.authenticatedUntil) || 0;
+      if (nextStatus.authenticated && authenticatedUntil > Date.now()) {
+        writeOfflineSession(offlineSessionKey, { authenticatedUntil });
+      } else {
+        writeOfflineSession(offlineSessionKey, null);
+      }
+      setStatus(nextStatus);
+    } catch {
+      const authenticatedUntil = Number(storedSession?.authenticatedUntil) || 0;
+      if (!storedSession?.locked && authenticatedUntil > Date.now()) {
+        setStatus({ configured: true, authenticated: true, authenticatedUntil, offline: true });
+      } else {
+        writeOfflineSession(offlineSessionKey, storedSession?.locked ? { locked: true } : null);
+        setStatus({ configured: Boolean(storedSession), authenticated: false, unavailable: true });
+      }
+    }
+  }, [offlineSessionKey]);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    refresh();
+    const reconnect = () => { refresh(); };
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, [enabled, refresh]);
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timeout = window.setTimeout(() => setNotice(''), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+  useEffect(() => {
+    if (!managementOpen) return undefined;
+    closeButtonRef.current?.focus();
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        setManagementOpen(false);
+        window.requestAnimationFrame(() => manageButtonRef.current?.focus());
+      }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [managementOpen]);
 
-  const register = async () => {
+  const register = async ({ recovery = false, backup = false } = {}) => {
     setBusy(true); setError('');
     try {
-      const optionsJSON = await fetchJSON('/api/passkey/register/options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ setupSecret }) });
+      const wasConfigured = Boolean(status?.configured);
+      const optionsJSON = await fetchJSON('/api/passkey/register/options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ setupSecret, recovery }) });
       const response = await startRegistration({ optionsJSON });
       await fetchJSON('/api/passkey/register/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(response) });
-      setSetupSecret(''); await refresh();
-    } catch (caught) { setError(messageFor(caught)); } finally { setBusy(false); }
+      setSetupSecret('');
+      setNotice(recovery ? '新しいパスキーを登録して復旧しました。' : (backup || wasConfigured) ? '予備のパスキーを追加しました。' : 'パスキーを登録しました。続けて初期設定を完了してください。');
+      writeOfflineSession(offlineSessionKey, null);
+      await refresh();
+    } catch (caught) {
+      setError(messageFor(caught));
+      if (caught?.code === 'registration_state_changed' || caught?.code === 'authentication_required') await refresh();
+    } finally { setBusy(false); }
   };
   const authenticate = async () => {
     setBusy(true); setError('');
@@ -42,28 +117,71 @@ export default function PasskeyGate({ children, enabled }) {
       const optionsJSON = await fetchJSON('/api/passkey/authenticate/options', { method: 'POST' });
       const response = await startAuthentication({ optionsJSON });
       await fetchJSON('/api/passkey/authenticate/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(response) });
+      writeOfflineSession(offlineSessionKey, null);
       await refresh();
     } catch (caught) { setError(messageFor(caught)); } finally { setBusy(false); }
   };
-  const lock = async () => {
-    await fetchJSON('/api/passkey/logout', { method: 'POST' }).catch(() => {});
-    setStatus((current) => ({ ...current, authenticated: false }));
+  const retry = async () => {
+    setBusy(true); setError('');
+    try { await refresh(); } finally { setBusy(false); }
+  };
+  const closeManagement = () => {
+    setManagementOpen(false); setError('');
+    window.requestAnimationFrame(() => manageButtonRef.current?.focus());
+  };
+  const lock = () => {
+    setManagementOpen(false); setNotice(''); setError('');
+    writeOfflineSession(offlineSessionKey, { locked: true });
+    setStatus((current) => ({ ...current, authenticated: false, authenticatedUntil: 0, offline: false }));
+    fetchJSON('/api/passkey/logout', { method: 'POST' }).catch(() => {});
   };
 
   if (!enabled) return children;
   if (!status) return <main className="passkey-screen"><section className="passkey-card"><span className="passkey-mark"><ShieldCheck /></span><h1>個人データを確認しています</h1><p>そなえメモの管理領域を準備しています。</p></section></main>;
-  if (status.authenticated) return <><button className="passkey-lock-button" type="button" onClick={lock} aria-label="個人管理をロック"><LockKeyhole /><span>ロック</span></button>{children}</>;
+  if (status.authenticated) return <>
+    <div className="passkey-controls" inert={managementOpen} aria-hidden={managementOpen ? 'true' : undefined}>
+      <button ref={manageButtonRef} className="passkey-manage-button" type="button" onClick={() => { setError(''); setManagementOpen(true); }} aria-label="パスキー管理を開く"><KeyRound /><span>パスキー</span></button>
+      <button className="passkey-lock-button" type="button" onClick={lock} aria-label="個人管理をロック"><LockKeyhole /><span>ロック</span></button>
+    </div>
+    {notice && <p className="passkey-notice" role="status">{notice}</p>}
+    {managementOpen && <div className="passkey-management-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeManagement(); }}>
+      <section className="passkey-management-dialog" role="dialog" aria-modal="true" aria-labelledby="passkey-management-title">
+        <button ref={closeButtonRef} className="passkey-management-close" type="button" onClick={closeManagement} aria-label="パスキー管理を閉じる">×</button>
+        <span className="passkey-mark"><KeyRound /></span>
+        <h2 id="passkey-management-title">パスキー管理</h2>
+        <p>紛失や機種変更に備えて、別の端末やセキュリティキーを予備として登録できます。</p>
+        {status.offline && <p className="passkey-error" role="alert">予備のパスキーを追加するには、認証サーバーへの接続が必要です。</p>}
+        {error && <p className="passkey-error" role="alert">{error}</p>}
+        <button className="primary-button passkey-action" type="button" disabled={busy || status.offline} onClick={() => register({ backup: true })}><KeyRound />{busy ? '端末で確認中…' : '予備のパスキーを追加'}</button>
+        <p className="passkey-boundary">JSONバックアップにはパスキーが含まれません。データの保存と、予備パスキーの登録を両方行ってください。</p>
+      </section>
+    </div>}
+    <div className="passkey-protected-content" inert={managementOpen} aria-hidden={managementOpen ? 'true' : undefined}>{children}</div>
+  </>;
 
   return <main className="passkey-screen"><section className="passkey-card" aria-labelledby="passkey-title">
     <span className="passkey-mark"><KeyRound /></span>
     <small>PRIVATE MANAGEMENT</small>
     <h1 id="passkey-title">{status.configured ? 'パスキーで本人確認' : '個人管理をはじめる'}</h1>
     <p>{status.configured ? '備蓄・家族・緊急連絡先は、本人確認後に表示します。' : 'この端末の顔・指紋・PINを使うパスキーを登録し、本人だけが管理画面を開けるようにします。'}</p>
-    {status.unavailable && <p className="passkey-error" role="alert">認証サーバーへ接続できません。Node のローカル環境で起動してください。</p>}
+    {status.unavailable && <p className="passkey-error" role="alert">認証サーバーへ接続できません。通信またはサーバーを確認し、再接続をお試しください。</p>}
+    {!status.configured && status.bootstrapAllowed === false && <p className="passkey-error" role="alert">この接続では初回登録できません。サーバーに初回設定コードを設定してください。</p>}
     {!supported && <p className="passkey-error" role="alert">このブラウザはパスキーに対応していません。最新版のブラウザをお使いください。</p>}
-    {!status.configured && status.bootstrapRequiresSecret && <label className="passkey-secret"><span>初回設定コード</span><input type="password" autoComplete="one-time-code" value={setupSecret} onChange={(event) => setSetupSecret(event.target.value)} /></label>}
     {error && <p className="passkey-error" role="alert">{error}</p>}
-    <button className="primary-button passkey-action" type="button" disabled={busy || !supported || status.unavailable || (!status.configured && status.bootstrapRequiresSecret && !setupSecret)} onClick={status.configured ? authenticate : register}><KeyRound />{busy ? '端末で確認中…' : status.configured ? 'パスキーで開く' : 'パスキーを登録'}</button>
-    <p className="passkey-boundary">データはこのブラウザ内に保存されます。パスキーは管理画面へのアクセスを保護します。機種変更に備え、ログイン後にバックアップも保存してください。</p>
+    {status.unavailable ? <button className="primary-button passkey-action" type="button" disabled={busy} onClick={retry}><KeyRound />{busy ? '接続を確認中…' : '接続を再確認'}</button> : status.configured ? <>
+      <button className="primary-button passkey-action" type="button" disabled={busy || !supported} onClick={authenticate}><KeyRound />{busy ? '端末で確認中…' : 'パスキーで開く'}</button>
+      <details className="passkey-recovery">
+        <summary>パスキーを使えない場合</summary>
+        {status.recoveryAllowed ? <form onSubmit={(event) => { event.preventDefault(); if (!busy && setupSecret) register({ recovery: true }); }}>
+          <p>サーバーに設定したコードを使って、新しいパスキーを登録できます。</p>
+          <label className="passkey-secret"><span>復旧用設定コード</span><input type="password" autoComplete="one-time-code" value={setupSecret} onChange={(event) => { setSetupSecret(event.target.value); setError(''); }} /></label>
+          <button className="secondary-button passkey-recovery-action" type="submit" disabled={busy || !supported || !setupSecret}>{busy ? '端末で確認中…' : '新しいパスキーで復旧'}</button>
+        </form> : <p>復旧用設定コードが未設定です。サーバー管理者が <code>PASSKEY_SETUP_SECRET</code> を設定して再起動すると、この画面から復旧できます。</p>}
+      </details>
+    </> : <form className="passkey-register-form" onSubmit={(event) => { event.preventDefault(); if (!busy && supported && status.bootstrapAllowed !== false && (!status.bootstrapRequiresSecret || setupSecret)) register(); }}>
+      {status.bootstrapRequiresSecret && <label className="passkey-secret"><span>初回設定コード</span><input type="password" autoComplete="one-time-code" value={setupSecret} onChange={(event) => { setSetupSecret(event.target.value); setError(''); }} /></label>}
+      <button className="primary-button passkey-action" type="submit" disabled={busy || !supported || status.bootstrapAllowed === false || (status.bootstrapRequiresSecret && !setupSecret)}><KeyRound />{busy ? '端末で確認中…' : 'パスキーを登録'}</button>
+    </form>}
+    <p className="passkey-boundary">データはこのブラウザ内に保存されます。JSONバックアップにパスキーは含まれないため、ログイン後に予備のパスキーも登録してください。</p>
   </section></main>;
 }
