@@ -272,6 +272,8 @@ function App() {
     if (page === 'power') return;
     if (page === 'stockpile-skills') return;
     if (page === 'roadmap' && pageTarget) return;
+    if (page === 'bags' && pageTarget) return;
+    if (page === 'inventory' && pageTarget === 'budget') return;
     const frame = window.requestAnimationFrame(() => {
       const heading = mainRef.current?.querySelector('h1');
       if (heading) {
@@ -445,12 +447,12 @@ function App() {
         <div className="header-actions">{!online && <span className="offline-badge"><WifiOff />オフライン</span>}<button className="notification-button" aria-label="オプションを開く" onClick={() => setOptionsOpen(true)}><Settings size={20} /></button><button className="notification-button share-button" aria-label="アクセス用QRコードを開く" onClick={() => setShareOpen(true)}><QrCode size={20} /></button><button className="notification-button" aria-label={`通知一覧を開く（${summary.notificationCount}件）`} onClick={() => setNotificationsOpen(true)}><Bell size={20} /><span>{summary.notificationCount}</span></button></div>
       </header>
 
-      <main key={`main-${stateViewRevision}`} ref={mainRef} {...backgroundA11y}>
-        {page === 'home' && <Dashboard state={state} summary={summary} setState={setState} setPage={setPage} powerEntryRef={powerEntryRef} />}
-        {page === 'inventory' && <Inventory state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
+      <main key={`state-view-${stateViewRevision}`} ref={mainRef} {...backgroundA11y}>
+        {page === 'home' && <Dashboard state={state} summary={summary} setState={setState} setPage={setPage} setModal={setModal} powerEntryRef={powerEntryRef} />}
+        {page === 'inventory' && <Inventory initialPanel={pageTarget} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
         {page === 'inventory-category' && <Inventory categoryKey={pageTarget} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
         {page === 'stockpile-skills' && !onboardingActive && <StockpileSkillsPage state={state} setState={setState} setToast={setToast} onClose={() => setPage('inventory', { replace: true })} today={currentDay} />}
-        {page === 'bags' && <EvacuationBags state={state} setState={setState} setToast={setToast} setPage={setPage} today={currentDay} />}
+        {page === 'bags' && <EvacuationBags state={state} setState={setState} setToast={setToast} setPage={setPage} initialLoadout={pageTarget} today={currentDay} />}
         {page === 'rolling' && <RollingStock state={state} summary={summary} transactions={state.transactions} updateInventory={updateInventory} onBack={() => setPage('inventory')} today={currentDay} />}
         {page === 'roadmap' && <PreparednessRoadmap state={state} summary={summary} setState={setState} setPage={setPage} setToast={setToast} targetTaskId={pageTarget} today={currentDay} />}
         {page === 'disasters' && <DisasterPreparedness state={state} setState={setState} setToast={setToast} />}
@@ -702,6 +704,7 @@ function SceneShelterGraphic() {
 function Dashboard({ state, summary, setState, setPage, powerEntryRef }) {
   const [targetOpen, setTargetOpen] = useState(false);
   const [shelterOpen, setShelterOpen] = useState(false);
+  const [sceneChoice, setSceneChoice] = useState(null);
   const defense = useMemo(() => defensePower(state, summary), [state, summary]);
   const essentialGates = useMemo(() => essentialPreparednessGates(state, summary), [state, summary]);
   const nextEssentialGate = essentialGates.gates.find((gate) => !gate.complete) || essentialGates.gates[0];
@@ -738,22 +741,40 @@ function Dashboard({ state, summary, setState, setPage, powerEntryRef }) {
       </header>
       <div className="readiness-route">
         <span className="visually-hidden" id="home-stockpile-description">{stockpileDescription}</span>
-        <button type="button" className="scene-stop scene-home" aria-label="自宅の備蓄情報を開く" aria-describedby="home-stockpile-description" onClick={() => setPage('inventory')}>
+        <button type="button" className={`scene-stop scene-home${sceneChoice === 'home' ? ' active' : ''}`} aria-label="わが家のメニューを開く" aria-describedby="home-stockpile-description" aria-expanded={sceneChoice === 'home'} aria-controls="home-scene-choices" onClick={() => setSceneChoice((current) => current === 'home' ? null : 'home')}>
           <span className="home-stockpile-bubble"><small>生活継続の目安</small><strong>{formatDays(stockpileDays)}<em>日分</em></strong><span>{targetGap ? `目標まで あと${formatDays(targetGap)}日分` : `${defense.targetDays}日目標を達成`}</span><i>水・食料・携帯トイレのうち最短</i>{calculationCaveat && <u>{calculationCaveat}</u>}</span>
           <SceneHouseGraphic />
-          <span className="scene-label"><b>わが家</b><small>備蓄を見る</small></span>
+          <span className="scene-label"><b>わが家</b><small>備えを選ぶ</small></span>
         </button>
         <span className="scene-route-line route-home-to-bag" aria-hidden="true"><ArrowLeft /><i /><i /></span>
-        <button type="button" className="scene-stop scene-traveler" aria-label="避難バッグを自動で準備" onClick={() => setPage('bags')}>
+        <button type="button" className={`scene-stop scene-traveler${sceneChoice === 'bags' ? ' active' : ''}`} aria-label="持ち出しバッグのメニューを開く" aria-expanded={sceneChoice === 'bags'} aria-controls="home-scene-choices" onClick={() => setSceneChoice((current) => current === 'bags' ? null : 'bags')}>
           <span className="bag-emphasis">BAG</span>
           <SceneTravelerGraphic />
-          <span className="scene-label"><b>持ち出す備え</b><small>バッグを見る</small></span>
+          <span className="scene-label"><b>持ち出す備え</b><small>バッグを選ぶ</small></span>
         </button>
         <span className="scene-route-line route-bag-to-shelter" aria-hidden="true"><ArrowLeft /><i /><i /></span>
         <button type="button" className="scene-stop scene-shelter" aria-label={shelterName ? `避難先の情報を開く。登録先 ${shelterName}` : '避難先の情報を開く。未登録'} onClick={() => setShelterOpen(true)}>
           <SceneShelterGraphic />
           <span className="scene-label"><b>{shelterName || '避難先候補'}</b><small>{shelterName ? '登録情報を見る' : '候補を登録する'}</small></span>
         </button>
+      </div>
+      <div id="home-scene-choices" className={`scene-choice-tray ${sceneChoice ? 'open' : ''} ${sceneChoice || ''}`} aria-live="polite">
+        {sceneChoice === 'home' && <div className="scene-choice-content" role="region" aria-labelledby="home-choice-title">
+          <header><span><small>MY HOME</small><b id="home-choice-title">わが家で整えること</b></span><button type="button" aria-label="わが家のメニューを閉じる" onClick={() => setSceneChoice(null)}><X /></button></header>
+          <div className="scene-choice-grid home-choices">
+            <button type="button" onClick={() => setPage('inventory')}><Box /><span><b>備蓄</b><small>量・期限・不足を確認</small></span><ChevronRight /></button>
+            <button type="button" onClick={() => setPage('rolling')}><History /><span><b>ローリングストック</b><small>使う順番と買い足し</small></span><ChevronRight /></button>
+            <button type="button" onClick={() => setPage('inventory', { target: 'budget' })}><CalendarDays /><span><b>防災予算計画</b><small>予算から揃う時期を計画</small></span><ChevronRight /></button>
+          </div>
+        </div>}
+        {sceneChoice === 'bags' && <div className="scene-choice-content" role="region" aria-labelledby="bag-choice-title">
+          <header><span><small>EVACUATION BAGS</small><b id="bag-choice-title">持ち出すバッグを選ぶ</b></span><button type="button" aria-label="持ち出しバッグのメニューを閉じる" onClick={() => setSceneChoice(null)}><X /></button></header>
+          <div className="scene-choice-grid bag-choices">
+            <button type="button" onClick={() => setPage('bags', { target: 'bag-primary' })}><Backpack /><span><b>一次バッグ</b><small>危険からすぐ逃げる軽い備え</small></span><ChevronRight /></button>
+            <button type="button" onClick={() => setPage('bags', { target: 'bag-secondary' })}><ShoppingBasket /><span><b>二次バッグ</b><small>安全確認後に追加する生活用品</small></span><ChevronRight /></button>
+          </div>
+          <p><ShieldAlert />安全を確認できない場合は、二次バッグを取りに自宅へ戻らないでください。</p>
+        </div>}
       </div>
       <p className="scene-safety-note"><ShieldAlert />危険時は備蓄より身の安全と、自治体などの公的情報を優先してください。</p>
     </section>
@@ -884,7 +905,7 @@ function RadarChart({ values }) {
     return `${90 + Math.cos(angle) * r},${83 + Math.sin(angle) * r}`;
   }).join(' ');
   const rings = [20, 40, 60].map((r) => values.map((_, index) => { const a = -Math.PI / 2 + index * Math.PI * 2 / values.length; return `${90 + Math.cos(a) * r},${83 + Math.sin(a) * r}`; }).join(' '));
-  return <div className="radar"><svg viewBox="0 0 180 170">{rings.map((p, i) => <polygon points={p} key={i} className="radar-ring" />)}{values.map((_, i) => { const a = -Math.PI / 2 + i * Math.PI * 2 / values.length; return <line key={i} x1="90" y1="83" x2={90 + Math.cos(a) * 60} y2={83 + Math.sin(a) * 60} />; })}<polygon points={points} className="radar-value" />{values.map((value, i) => { const a = -Math.PI / 2 + i * Math.PI * 2 / values.length; return <text key={value.key} x={90 + Math.cos(a) * 76} y={87 + Math.sin(a) * 72} textAnchor="middle">{CATEGORY_META[value.key].label}</text>; })}</svg></div>;
+  return <div className="radar"><svg viewBox="0 0 180 170">{rings.map((p, i) => <polygon points={p} key={`ring-${i}`} className="radar-ring" />)}{values.map((value, i) => { const a = -Math.PI / 2 + i * Math.PI * 2 / values.length; return <line key={`axis-${value.key}`} x1="90" y1="83" x2={90 + Math.cos(a) * 60} y2={83 + Math.sin(a) * 60} />; })}<polygon points={points} className="radar-value" />{values.map((value, i) => { const a = -Math.PI / 2 + i * Math.PI * 2 / values.length; return <text key={value.key} x={90 + Math.cos(a) * 76} y={87 + Math.sin(a) * 72} textAnchor="middle">{CATEGORY_META[value.key].label}</text>; })}</svg></div>;
 }
 
 const evacuationBagStages = [
@@ -892,8 +913,8 @@ const evacuationBagStages = [
   { id: 'bag-secondary', step: '02', label: '二次避難', title: '避難生活を続けるバッグ', timing: '危険が落ち着き、安全を確認できた後', description: '安全を確認して自宅へ戻れる場合に追加で持ち出し、避難所などで数日過ごすためのバッグです。衛生・情報・生活用品を補います。' },
 ];
 
-function EvacuationBags({ state, setState, setToast, setPage, today }) {
-  const [activeLoadout, setActiveLoadout] = useState(null);
+function EvacuationBags({ state, setState, setToast, setPage, initialLoadout, today }) {
+  const [activeLoadout, setActiveLoadout] = useState(() => evacuationBagStages.some((stage) => stage.id === initialLoadout) ? initialLoadout : null);
   const primarySettings = bagSettings(state, 'bag-primary');
   const secondarySettings = bagSettings(state, 'bag-secondary');
   const primaryPacking = useMemo(() => primarySettings.autoMode
@@ -1165,11 +1186,11 @@ function StockpileSkillsPage({ state, setState, setToast, onClose, today }) {
   />;
 }
 
-function Inventory({ categoryKey = null, state, summary, transactions, setModal, updateInventory, setState, setToast, setPage, skillEntryRef, today, onStateReplaced, latestStateRef }) {
+function Inventory({ categoryKey = null, initialPanel = null, state, summary, transactions, setModal, updateInventory, setState, setToast, setPage, skillEntryRef, today, onStateReplaced, latestStateRef }) {
   const [query, setQuery] = useState('');
   const [consumeItem, setConsumeItem] = useState(null);
   const [calculationOpen, setCalculationOpen] = useState(false);
-  const [budgetOpen, setBudgetOpen] = useState(false);
+  const [budgetOpen, setBudgetOpen] = useState(initialPanel === 'budget');
   const [benchmarkOpen, setBenchmarkOpen] = useState(false);
   const [meaningCategory, setMeaningCategory] = useState(null);
   const [importArmed, setImportArmed] = useState(false);
