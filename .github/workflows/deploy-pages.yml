@@ -37,6 +37,10 @@ jobs:
         run: npm run check:demo
         env:
           APP_BASE: /bousai/
+          VITE_PERSONAL_APP_URL: ${{ vars.PERSONAL_APP_URL }}
+
+      - name: Build personal application
+        run: npm run build:personal
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

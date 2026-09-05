@@ -1,3 +1,4 @@
+import { createAccountHandler } from './server/accounts.mjs';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, relative, resolve } from 'node:path';
@@ -41,9 +42,11 @@ function sendText(res, statusCode, body) {
   res.end(body);
 }
 
-export function createRequestHandler({ root = defaultRoot, appApiEnabled = true, passkeyStorePath } = {}) {
+export function createRequestHandler({ root = defaultRoot, appApiEnabled = true, passkeyStorePath, accountMode = false, accountOptions } = {}) {
   const staticRoot = resolve(root);
   const handlePasskeyAuth = createPasskeyAuthHandler(passkeyStorePath ? { storePath: passkeyStorePath } : undefined);
+
+  const handleAccounts = accountMode ? createAccountHandler(accountOptions) : null;
 
   return async function requestHandler(req, res) {
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https://images.openfoodfacts.org; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
@@ -82,7 +85,10 @@ export function createRequestHandler({ root = defaultRoot, appApiEnabled = true,
         res.end(JSON.stringify(getAccessInfo(req)));
         return;
       }
-      if (appApiEnabled && await handlePasskeyAuth(req, res, pathname)) return;
+      if (appApiEnabled && accountMode) {
+        if (await handleAccounts(req, res, pathname)) return;
+        if (pathname.startsWith('/api/passkey/')) { sendText(res, 404, 'Not found'); return; }
+      } else if (appApiEnabled && await handlePasskeyAuth(req, res, pathname)) return;
 
       const requested = normalize(pathname).replace(/^(\.\.[/\\])+/, '');
       let file = resolve(staticRoot, `.${requested}`);
@@ -128,5 +134,5 @@ if (isMain) {
     process.exit(1);
   }
   const appApiEnabled = process.env.APP_API_ENABLED !== 'false';
-  createAppServer({ root: defaultRoot, appApiEnabled }).listen(defaultPort, process.env.HOST || '127.0.0.1', () => console.log(`そなえメモ (${process.env.APP_ENVIRONMENT || 'local'}): http://localhost:${defaultPort}`));
+  createAppServer({ root: defaultRoot, appApiEnabled, accountMode: process.env.APP_ENVIRONMENT === 'personal' }).listen(defaultPort, process.env.HOST || '127.0.0.1', () => console.log(`そなえメモ (${process.env.APP_ENVIRONMENT || 'local'}): http://localhost:${defaultPort}`));
 }

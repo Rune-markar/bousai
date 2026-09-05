@@ -15,6 +15,7 @@ import PracticalLoadout from './PracticalLoadout.jsx';
 import BagInventoryGrid from './BagInventoryGrid.jsx';
 import DisasterPreparedness from './DisasterPreparedness.jsx';
 import StockpileSkillTree from './StockpileSkillTree.jsx';
+import PersonalAccess from './PersonalAccess.jsx';
 import { createTransaction, loadState, normalizeInventoryItem, parseStateData, storeRecoveryBackup, STORAGE_KEY } from './state.js';
 import { defensePower, essentialPreparednessGates, preparednessProgress, togglePreparednessTask } from './preparedness.js';
 import { addBagPurchaseItem, completeLoadout, getLoadout, loadoutStatus, updateBagPurchaseItem, updateMedicineApplicability, updateLoadout } from './loadouts.js';
@@ -461,6 +462,7 @@ function App({ initialState, onStateChange } = {}) {
       </header>
 
       <main key={`main-${stateViewRevision}`} ref={mainRef} {...backgroundA11y}>
+        {APP_ENVIRONMENT.isDemo && <PersonalAccess />}
         {page === 'home' && <Dashboard state={state} summary={summary} setState={setState} setPage={setPage} powerEntryRef={powerEntryRef} today={currentDay} />}
         {page === 'inventory' && <Inventory state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
         {page === 'inventory-category' && <Inventory categoryKey={pageTarget} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
@@ -592,6 +594,7 @@ function SetupWizard({ state, setState }) {
   return <div className="setup-backdrop">
     <section ref={dialogRef} className="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title">
       <Brand />
+      {APP_ENVIRONMENT.isDemo && <PersonalAccess />}
       <ol className="setup-progress" aria-label={`初期設定 3ステップ中${step}ステップ目`}>
         {[{ label: '家族人数', icon: Users }, { label: '備蓄目標', icon: CalendarDays }, { label: '連絡先', icon: MapPin }].map(({ label, icon: Icon }, index) => { const number = index + 1; return <li className={number < step ? 'done' : number === step ? 'current' : ''} aria-current={number === step ? 'step' : undefined} key={label}><span>{number < step ? <Check /> : <Icon />}</span><b>{label}</b><small>{number} / 3</small></li>; })}
       </ol>
@@ -612,7 +615,7 @@ function SetupWizard({ state, setState }) {
       </div>}
       {step === 3 && <div className="setup-step">
         <h1 id="setup-title">集合場所と連絡先</h1>
-        <p>通信が使えないときにも、この端末で確認できます。未定の場合は後で設定できます。</p>
+        <p>{APP_ENVIRONMENT.id === 'personal' ? 'ログイン中に確認できます。未定の場合は後で設定できます。' : '通信が使えないときにも、この端末で確認できます。未定の場合は後で設定できます。'}</p>
         <div className="setup-contact-fields"><label><span><MapPin />避難・集合場所</span><input autoFocus value={contact.shelter} onChange={(event) => setContact((old) => ({ ...old, shelter: event.target.value }))} placeholder="例：〇〇小学校 体育館" /></label><label><span><Phone />緊急連絡先</span><input inputMode="tel" value={contact.phone} onChange={(event) => setContact((old) => ({ ...old, phone: event.target.value }))} placeholder="例：090-0000-0000" /></label></div>
         <div className="setup-actions setup-finish-actions"><button className="secondary-button" type="button" onClick={() => finish(false)}>あとで設定</button><button className="primary-button" type="button" onClick={() => finish(true)}><Check />初期設定を完了</button></div>
         <button className="setup-back-link" type="button" onClick={() => setStep(2)}>目標備蓄日数に戻る</button>
@@ -1349,7 +1352,7 @@ function Inventory({ categoryKey = null, state, summary, transactions, setModal,
         // The visible in-memory state may be newer than localStorage after a
         // quota or permission failure. Back up exactly what will be replaced.
         const currentRaw = confirmedSnapshot;
-        storeRecoveryBackup(localStorage, currentRaw, 'before-import');
+        storeRecoveryBackup(APP_ENVIRONMENT.id === 'personal' ? sessionStorage : localStorage, currentRaw, 'before-import');
       } catch {
         setToast('現在のデータを保護できなかったため、復元を中止しました');
         return;
@@ -1763,7 +1766,7 @@ function EmergencyPlan({ state, summary, setState, setToast, draft, setDraft }) 
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setToast('保存済みの緊急メモを出力しました');
   };
-  return <section className="wrap page-section narrow-page"><div className="page-title"><div><span className="kicker">EMERGENCY NOTE</span><h1>もしもの時のメモ</h1><p>{APP_ENVIRONMENT.passkeyEnabled ? 'オフライン閲覧は認証から12時間以内・未ロック時に限ります。' : '初回表示後は、通信が不安定でもこの端末から確認できます。'}</p></div></div>
+  return <section className="wrap page-section narrow-page"><div className="page-title"><div><span className="kicker">EMERGENCY NOTE</span><h1>もしもの時のメモ</h1><p>{APP_ENVIRONMENT.id === 'personal' ? 'ログイン中の画面は認証期限内に確認できます。再読込・再ログインには通信が必要です。' : APP_ENVIRONMENT.passkeyEnabled ? 'オフライン閲覧は認証から12時間以内・未ロック時に限ります。' : '初回表示後は、通信が不安定でもこの端末から確認できます。'}</p></div></div>
     <div className="emergency-banner"><ShieldCheck /><div><b>緊急時は安全確保と公的情報が最優先</b><span>このアプリは警報を配信しません。現在地の状況と自治体の指示を優先してください。</span></div></div>
     <section className="emergency-action-flow" aria-label="緊急時に確認する順序">
       <article><span>1</span><div><small>今いる場所</small><b>身の安全を確保</b><p>{simulation.scenario.opening}</p></div></article>
@@ -1782,10 +1785,10 @@ function EmergencyPlan({ state, summary, setState, setToast, draft, setDraft }) 
       <label><span><MapPin />避難・集合場所</span><input value={draft.shelter} onChange={(e) => set('shelter', e.target.value)} placeholder="例：〇〇小学校 体育館" /></label>
       <label><span><Phone />緊急連絡先</span><input value={draft.phone} onChange={(e) => set('phone', e.target.value)} placeholder="例：090-0000-0000" inputMode="tel" /></label>
       <label><span><ClipboardList />家族への伝言・連絡ルール</span><textarea value={draft.note} onChange={(e) => set('note', e.target.value)} rows="5" /></label>
-      <button className="primary-button" type="submit"><Check />この端末に保存</button>
+      <button className="primary-button" type="submit"><Check />{APP_ENVIRONMENT.id === 'personal' ? '変更を保存' : 'この端末に保存'}</button>
     </form></details>
     <details className="simulator compact-disclosure"><summary><span><span className="kicker">STOCKPILE REFERENCE</span><b>災害別の登録備蓄を確認</b><small>{simulation.scenario.name}・{simulation.days}日間は参考充足度 {simulation.score}%</small></span><span className="disclosure-label">条件を変える<ChevronDown /></span></summary><div className="simulator-content"><p className="simulation-disclaimer">地域リスク・建物安全・警報は評価していません。安全可否ではなく、登録済み備蓄の不足を探す参考表示です。</p><div className="simulator-controls"><label><span>想定</span><select value={scenarioId} onChange={(event) => setScenarioId(event.target.value)}>{DISASTER_SCENARIOS.map((scenario) => <option value={scenario.id} key={scenario.id}>{scenario.name}</option>)}</select></label><label><span>継続日数</span><input type="number" min="1" max="14" value={days} onChange={(event) => setDays(event.target.value)} /></label></div><div className={`simulation-result status-${simulation.statusKey}`}><div><span>登録備蓄の参考充足度</span><b>{simulation.score}<small>%</small></b><em>{simulation.status}</em></div><section><h3>{simulation.scenario.name}・{simulation.days}日間</h3><p>{simulation.scenario.opening}</p><strong>{simulation.advice}</strong><div className="gap-chips">{simulation.criticalGaps.map((gap) => <span key={gap.key}>{CATEGORY_META[gap.key]?.label || gap.key} {gap.reason === 'duration-unmeasured' ? '期間未測定' : `${gap.score}%`}</span>)}</div></section></div></div></details>
-    <div className="offline-note"><Zap /><div><b>{APP_ENVIRONMENT.passkeyEnabled ? '期限切れ・ロック後の再認証には通信が必要です' : '初回表示後はオフラインでも確認できます'}</b><span>事前に保存済みの緊急メモを出力し、端末のファイルや紙でも確認できるようにしてください。</span><button type="button" className="secondary-button" onClick={exportNote}><Download />保存済み緊急メモを出力</button></div></div>
+    <div className="offline-note"><Zap /><div><b>{APP_ENVIRONMENT.id === 'personal' ? '再読込・ログイン・期限切れ後の再認証には通信が必要です' : APP_ENVIRONMENT.passkeyEnabled ? '期限切れ・ロック後の再認証には通信が必要です' : '初回表示後はオフラインでも確認できます'}</b><span>事前に保存済みの緊急メモを出力し、端末のファイルや紙でも確認できるようにしてください。</span><button type="button" className="secondary-button" onClick={exportNote}><Download />保存済み緊急メモを出力</button></div></div>
     {benchmarkOpen && <PreparednessBenchmarkDialog kind="rescue" onClose={() => setBenchmarkOpen(false)} />}
   </section>;
 }
@@ -1903,6 +1906,10 @@ function ShareQrPanel({ onClose, setToast }) {
     try {
       const parsed = new URL(url);
       if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error();
+      if (APP_ENVIRONMENT.passkeyEnabled && (parsed.protocol !== 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname))) {
+        setError('スマホでログインするには、個人用のHTTPS公開URLを入力してください。');
+        return () => { active = false; };
+      }
       setError('');
       import('qrcode').then((module) => (module.default || module).toDataURL(parsed.href, {
         width: 360,

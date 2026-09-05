@@ -44,3 +44,19 @@ GitHub Pagesは `.github/workflows/deploy-pages.yml` からデモビルドだけ
 - 同じホストへ両環境を配置する場合は、オリジンまたは `APP_BASE` を分けます。Service Workerのスコープまで完全に分離するため、同じオリジン・同じパスへ両方を配置しません。
 
 新しい環境を増やす場合は、`src/appEnvironment.js` のプロファイル、Viteの出力先・ポート、サーバーのAPI可否、CIの配信先を一組として追加します。
+
+
+## 複数ユーザーの個人用サイト（personal）
+
+`VITE_APP_ENV=personal` / Vite mode `personal` を追加。開発5175、Node配信4175、出力`dist-personal/`。`npm run dev:personal`、`npm run build:personal`、`PASSKEY_ORIGIN=https://... npm run start:personal` を使う。
+
+- `/api/account/*` の専用認証とユーザー別サーバー保存を使用。一人用 `/api/passkey/*` は個人用サイトで無効。
+- CookieはHttpOnly、SameSite=Strict、HTTPS時Secure。有効期限は12時間の固定期限。再起動時は再ログイン。
+- 認証器が選択したパスキーから本人を特定。表示名の一致だけでは同じユーザーにならない。
+- 個人データはセッションのユーザーIDだけで保存先を決定。要求ヘッダーのIDとの不一致も拒否し、別タブでのアカウント切替による誤保存を防ぐ。
+- 未送信の変更はユーザーID別のsessionStorage。旧localStorage／demoデータは自動では読まない。JSON取り込み前コピーもユーザー別キー。
+- オフラインでは開いているページを編集できるがサーバーへ未送信と表示。新しいログインと再読込後の認証には接続が必要。未送信分を残したままタブを閉じると失う可能性があるため、ファイル保存を案内する。
+- 同時編集はrevision一致時のみ保存。競合時は未送信データをファイル保存してからサーバー版を読み込む。
+- 復旧コードはユーザーごとに発行し、サーバーにはハッシュだけを保存。復旧でコードを更新し、旧パスキーと旧セッションを失効。
+
+運用・制約は [personal-hosting.md](personal-hosting.md) を参照。

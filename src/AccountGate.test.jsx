@@ -1,0 +1,57 @@
+// @vitest-environment jsdom
+import React, { StrictMode, useEffect } from 'react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDefaultState } from './state.js';
+import { AccountWorkspace } from './AccountGate.jsx';
+
+vi.mock('./App.jsx', () => ({ default: function MockApp({ initialState, onStateChange }) {
+  useEffect(() => { onStateChange(initialState); }, [initialState, onStateChange]);
+  return <div><p>世帯人数:{initialState.household}</p><button onClick={() => onStateChange({ ...initialState, household: 7 })}>編集</button></div>;
+} }));
+const user = { id: 'a'.repeat(32), name: 'A' };
+const draftKey = `sonae-account-draft-${user.id}`;
+const response = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+beforeEach(() => { sessionStorage.clear(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('account data synchronization', () => {
+  it('saves first state under StrictMode, then serializes edits using the acknowledged revision', async () => {
+    const fetcher = vi.fn().mockResolvedValue(response({ revision: 0, state: null }))
+      .mockImplementation((url, options) => Promise.resolve(options.method === 'PUT' ? response({ revision: JSON.parse(options.body).revision + 1, userId: user.id }) : response({ revision: 0, state: null })));
+    vi.stubGlobal('fetch', fetcher);
+    render(<StrictMode><AccountWorkspace user={user} onAuthLost={vi.fn()} /></StrictMode>);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('サーバーに保存済み'), { timeout: 2500 });
+    fireEvent.click(screen.getByText('編集'));
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(draftKey)).dirty).toBe(false), { timeout: 2500 });
+    const writes = fetcher.mock.calls.filter(([, o]) => o.method === 'PUT');
+    expect(writes.map(([, o]) => JSON.parse(o.body).revision)).toEqual([0, 1]);
+    expect(writes[1][1].headers['X-Sonae-User']).toBe(user.id);
+    expect(JSON.parse(writes[1][1].body).state.household).toBe(7);
+    expect(localStorage.getItem('sonae-note-state-v1')).toBeNull();
+  });
+  it('keeps unsent edits when the server reports a revision conflict', async () => {
+    vi.stubGlobal('fetch', vi.fn((url, options) => Promise.resolve(options.method === 'PUT' ? response({ error: 'revision_conflict' }, 409) : response({ revision: 3, state: createDefaultState() }))));
+    render(<AccountWorkspace user={user} onAuthLost={vi.fn()} />);
+    fireEvent.click(await screen.findByText('編集'));
+    await screen.findByText('別端末の変更と競合しました。このタブの変更を保存してからサーバーのデータを読み直してください。');
+    expect(JSON.parse(sessionStorage.getItem(draftKey)).state.household).toBe(7);
+    expect(screen.getByText('サーバーのデータを開く').disabled).toBe(true);
+  });
+  it('does not mount stale drafts or overwrite newer server data on reload', async () => {
+    sessionStorage.setItem(draftKey, JSON.stringify({ revision: 1, dirty: true, state: { ...createDefaultState(), household: 9 } }));
+    const fetcher = vi.fn().mockResolvedValue(response({ revision: 2, state: createDefaultState() })); vi.stubGlobal('fetch', fetcher);
+    render(<AccountWorkspace user={user} onAuthLost={vi.fn()} />);
+    await screen.findByText(/別端末に新しい保存があります/);
+    expect(screen.queryByText('編集')).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem(draftKey)).state.household).toBe(9);
+    expect(fetcher.mock.calls.some(([, o]) => o.method === 'PUT')).toBe(false);
+  });
+  it('never loads another account draft and rejects a changed session', async () => {
+    sessionStorage.setItem('sonae-account-draft-' + 'b'.repeat(32), JSON.stringify({ revision: 0, dirty: true, state: { ...createDefaultState(), household: 9 } }));
+    const lost = vi.fn(); vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ error: 'account_changed' }, 409)));
+    render(<AccountWorkspace user={user} onAuthLost={lost} />);
+    await waitFor(() => expect(lost).toHaveBeenCalledOnce());
+    expect(screen.queryByText('編集')).toBeNull();
+  });
+});

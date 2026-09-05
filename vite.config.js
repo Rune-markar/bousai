@@ -1,3 +1,4 @@
+import { createAccountHandler } from './server/accounts.mjs';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -6,8 +7,9 @@ import { getAccessInfo } from './server/accessInfo.mjs';
 import { createPasskeyAuthHandler } from './server/passkeyAuth.mjs';
 import { resolveAppEnvironment } from './src/appEnvironment.js';
 
-function productApiPlugin() {
+function productApiPlugin(environment) {
   const handlePasskeyAuth = createPasskeyAuthHandler();
+  const handleAccounts = createAccountHandler();
   return {
     name: 'sonae-product-api',
     configureServer(server) {
@@ -15,7 +17,10 @@ function productApiPlugin() {
         const match = req.url?.match(/^\/api\/products\/([^/?]+)/);
         if (match && req.method === 'GET') return handleProductApi(req, res, decodeURIComponent(match[1]));
         const requestUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-        if (await handlePasskeyAuth(req, res, requestUrl.pathname)) return;
+        if (environment.id === 'personal') {
+          if (await handleAccounts(req, res, requestUrl.pathname)) return;
+          if (requestUrl.pathname.startsWith('/api/passkey/')) { res.statusCode = 404; res.end(); return; }
+        } else if (await handlePasskeyAuth(req, res, requestUrl.pathname)) return;
         if (requestUrl.pathname === '/api/product-image' && req.method === 'GET') {
           return handleProductImageApi(req, res, requestUrl.searchParams.get('url') || '');
         }
@@ -34,14 +39,14 @@ function productApiPlugin() {
 
 export default defineConfig(({ mode }) => {
   const loadedEnvironment = loadEnv(mode, process.cwd(), '');
-  const environment = resolveAppEnvironment(process.env.VITE_APP_ENV || loadedEnvironment.VITE_APP_ENV || (mode === 'demo' ? 'demo' : 'local'));
+  const environment = resolveAppEnvironment(process.env.VITE_APP_ENV || loadedEnvironment.VITE_APP_ENV || (mode === 'demo' ? 'demo' : mode === 'personal' ? 'personal' : 'local'));
   const appBase = process.env.APP_BASE || loadedEnvironment.APP_BASE || '/';
 
   return {
     base: appBase,
     define: { 'import.meta.env.VITE_APP_ENV': JSON.stringify(environment.id) },
     build: {
-      outDir: environment.isDemo ? 'dist-demo' : 'dist',
+      outDir: environment.isDemo ? 'dist-demo' : environment.id === 'personal' ? 'dist-personal' : 'dist',
       rolldownOptions: {
         output: {
           codeSplitting: {
@@ -56,11 +61,11 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    server: { port: environment.isDemo ? 5174 : 5173, strictPort: true },
-    preview: { port: environment.isDemo ? 4174 : 4173, strictPort: true },
+    server: { port: environment.isDemo ? 5174 : environment.id === 'personal' ? 5175 : 5173, strictPort: true },
+    preview: { port: environment.isDemo ? 4174 : environment.id === 'personal' ? 4175 : 4173, strictPort: true },
     plugins: [
       react(),
-      ...(environment.appApiEnabled ? [productApiPlugin()] : []),
+      ...(environment.appApiEnabled ? [productApiPlugin(environment)] : []),
       VitePWA({
         scope: appBase,
         registerType: 'autoUpdate',
@@ -83,6 +88,7 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,css,html,svg,webp}'],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallback: 'index.html',
+          navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             { urlPattern: /^https:\/\/images\.openfoodfacts\.org\//, handler: 'CacheFirst', options: { cacheName: `product-images-${environment.id}`, expiration: { maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 }, cacheableResponse: { statuses: [0, 200] } } },
             { urlPattern: ({ url }) => url.pathname.includes('/api/products/') || (url.origin === 'https://world.openfoodfacts.org' && url.pathname.includes('/api/v3/product/')), handler: 'NetworkFirst', options: { cacheName: `product-lookups-${environment.id}`, networkTimeoutSeconds: 5, expiration: { maxEntries: 300, maxAgeSeconds: 7 * 24 * 60 * 60 }, cacheableResponse: { statuses: [0, 200] } } },

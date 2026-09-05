@@ -22,7 +22,10 @@
     "remote:check": "node scripts/remote-environment.mjs check",
     "remote:setup": "node scripts/remote-environment.mjs bootstrap",
     "remote:verify": "node scripts/remote-environment.mjs verify",
-    "remote:guard-deploy": "node scripts/remote-environment.mjs guard-deploy"
+    "remote:guard-deploy": "node scripts/remote-environment.mjs guard-deploy",
+    "dev:personal": "vite --host 127.0.0.1 --mode personal",
+    "build:personal": "vite build --mode personal",
+    "start:personal": "node scripts/start-personal.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",
