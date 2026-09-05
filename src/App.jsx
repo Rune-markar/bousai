@@ -4,7 +4,7 @@ import {
   AlertTriangle, ArrowLeft, ArrowRight, Award, Backpack, Bell, BookOpen, Box, CalendarDays,
   Check, ChevronDown, ChevronRight, CircleHelp, ClipboardList, Copy, Droplets, Flame, Heart,
   Download, History, Home, Lightbulb, MapPin, Minus, PackagePlus, Pencil, Phone,
-  Plus, QrCode, Radio, RefreshCw, Route, Search, Settings, ShieldAlert, ShieldCheck, ShoppingBasket, Sparkles, Sun, Trash2, Trophy, Upload, Users, WifiOff, X, Zap,
+  Plus, QrCode, Radio, RefreshCw, Route, Search, Settings, ShieldAlert, ShieldCheck, ShoppingBasket, Sparkles, Sun, Toilet, Trash2, Trophy, Upload, Users, WifiOff, X, Zap,
 } from 'lucide-react';
 import { CATEGORY_META, consumeByRotation, FIRST_GOAL_CATEGORY_PRIORITY, FOOD_GRAMS_PER_PERSON_DAY, inventorySummary, isValidLocalDate, localDateKey, MAX_STOCKPILE_TARGET_DAYS, normalizeStockpileTargetDays, portableToiletItemKind, redistributeProductTargets, stockpileBudgetProjection, stockpileUnitNeeds, transactionInsights, uid, WATER_ML_PER_PERSON_DAY } from './domain.js';
 import BarcodeScanner from './BarcodeScanner.jsx';
@@ -446,7 +446,7 @@ function App() {
       </header>
 
       <main key={`main-${stateViewRevision}`} ref={mainRef} {...backgroundA11y}>
-        {page === 'home' && <Dashboard state={state} summary={summary} setState={setState} setPage={setPage} powerEntryRef={powerEntryRef} />}
+        {page === 'home' && <Dashboard state={state} summary={summary} setState={setState} setPage={setPage} powerEntryRef={powerEntryRef} today={currentDay} />}
         {page === 'inventory' && <Inventory state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
         {page === 'inventory-category' && <Inventory categoryKey={pageTarget} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
         {page === 'stockpile-skills' && !onboardingActive && <StockpileSkillsPage state={state} setState={setState} setToast={setToast} onClose={() => setPage('inventory', { replace: true })} today={currentDay} />}
@@ -645,29 +645,19 @@ function SceneHouseGraphic() {
   </svg>;
 }
 
-function SceneTravelerGraphic() {
-  return <svg className="scene-illustration scene-traveler-graphic" viewBox="0 0 150 180" aria-hidden="true" focusable="false">
-    <defs>
-      <linearGradient id="traveler-jacket-gradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3b8675" /><stop offset="1" stopColor="#1e564b" /></linearGradient>
-      <linearGradient id="traveler-bag-gradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f0ae51" /><stop offset="1" stopColor="#c56b26" /></linearGradient>
-    </defs>
-    <ellipse className="scene-shadow" cx="76" cy="167" rx="43" ry="7" />
-    <path className="traveler-motion" d="M109 75h17m-12 15h19m-22 15h13" />
-    <circle className="traveler-head" cx="77" cy="34" r="18" />
-    <path className="traveler-hair" d="M61 34c0-14 7-23 19-23 12 0 19 9 19 22-7-5-11-12-13-17-5 8-13 14-25 18Z" />
-    <path className="traveler-body" d="M61 54c7-5 26-5 33 0l8 60H53Z" />
-    <path className="traveler-jacket-shade" d="M78 51c8 0 13 1 16 4l8 59H78Z" />
-    <path className="traveler-jacket-seam" d="M78 55v57" />
-    <path className="traveler-leg" d="m64 109-8 47M91 109l9 47" />
-    <path className="traveler-shoe" d="M47 159h15l2 8H45c-4 0-4-6 2-8Zm47 0h13l7 6c1 2-1 3-4 3H97Z" />
-    <path className="traveler-arm" d="m58 65-19 40M96 65l18 39" />
-    <g className="traveler-backpack">
-      <path className="backpack-strap" d="M58 62c-9 3-12 13-12 28M94 62c9 3 12 13 12 28" />
-      <path className="backpack-body" d="M91 56c11 3 17 12 17 24v37c0 8-6 14-14 14H78V66c0-7 6-12 13-10Z" />
-      <path className="backpack-flap" d="M81 65c7-7 19-7 25 2l2 14H79Z" />
-      <path className="backpack-pocket" d="M84 97h24v22H84c-4 0-7-3-7-7v-8c0-4 3-7 7-7Z" />
-      <path className="backpack-buckle" d="M89 94h9v8h-9Z" />
-      <path className="backpack-glint" d="m92 66 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z" />
+function SceneBagGraphic() {
+  return <svg className="home-bag-graphic" viewBox="0 0 140 150" aria-hidden="true" focusable="false">
+    <ellipse cx="70" cy="137" rx="49" ry="7" fill="#dce4d9" />
+    <g stroke="#244e43" strokeWidth="3" strokeLinejoin="round">
+      <path d="M50 29v-9c0-15 40-15 40 0v9h-9v-8c0-6-22-6-22 0v8" fill="#739181" />
+      <path d="M29 65c-14-4-17 11-17 31v26c0 9 8 13 20 10m76-67c14-4 17 11 17 31v26c0 9-8 13-20 10" fill="#446e5d" />
+      <path d="M29 53c0-23 14-31 41-31s41 8 41 31v66c0 16-11 19-41 19s-41-3-41-19Z" fill="#507c67" />
+      <path d="M41 52c0-15 9-19 29-19s29 4 29 19v29H41Z" fill="#668b76" />
+      <path className="home-backpack-flap" d="M35 54c12-8 58-8 70 0l-5 30H40Z" fill="#789780" />
+      <rect x="41" y="93" width="58" height="34" rx="9" fill="#608873" />
+      <path d="M47 104h46M52 57v23m36-23v23" fill="none" stroke="#b7c8ac" strokeWidth="2" />
+      <rect x="49" y="72" width="7" height="12" rx="2" fill="#d1d5b7" />
+      <rect x="84" y="72" width="7" height="12" rx="2" fill="#d1d5b7" />
     </g>
   </svg>;
 }
@@ -699,8 +689,9 @@ function SceneShelterGraphic() {
   </svg>;
 }
 
-function Dashboard({ state, summary, setState, setPage, powerEntryRef }) {
+function Dashboard({ state, summary, setState, setPage, powerEntryRef, today }) {
   const [targetOpen, setTargetOpen] = useState(false);
+  const [shortageOpen, setShortageOpen] = useState(false);
   const [shelterOpen, setShelterOpen] = useState(false);
   const defense = useMemo(() => defensePower(state, summary), [state, summary]);
   const essentialGates = useMemo(() => essentialPreparednessGates(state, summary), [state, summary]);
@@ -724,42 +715,77 @@ function Dashboard({ state, summary, setState, setPage, powerEntryRef }) {
   const calculationCaveat = calculationCaveats.join('。');
   const stockpileDescription = `生活継続の目安 ${formatDays(stockpileDays)}日分。${targetStatus}。水・食料・携帯トイレのうち最短${calculationCaveat ? `。${calculationCaveat}` : ''}`;
   const shelterName = String(state.contact?.shelter || '').trim();
-  return <section className="home-dashboard wrap" aria-label="防災ホーム">
+  const resources = [
+    { key: 'water', label: '水', category: 'water', days: summary.waterDays, Icon: Droplets },
+    { key: 'food', label: '食料', category: 'food', days: summary.foodDays, Icon: ShoppingBasket },
+    { key: 'toilet', label: '携帯トイレ', category: 'hygiene', days: summary.toiletDays, Icon: Toilet },
+  ];
+  const shortestResource = resources.reduce((shortest, resource) => resource.days < shortest.days ? resource : shortest);
+  const reviewItem = summary.rows.find((item) => Number(item.quantity) > 0 && (item.needsVerification
+    || (item.category === 'water' && item.waterPurpose !== 'utility' && !item.volumeMl)
+    || (item.category === 'food' && !item.foodWeightG)));
+  const nextAction = !state.inventory.length
+    ? { title: '手元の備蓄を登録', detail: '数量と期限を、実物で確認', label: '備蓄を登録', Icon: PackagePlus, run: () => setPage('inventory') }
+    : reviewItem
+      ? { title: '登録内容を確認', detail: `${reviewItem.name}の数量・期限・内容量`, label: '確認する', Icon: CircleHelp, run: () => setPage('inventory-category', { target: reviewItem.category }) }
+      : targetGap > 0
+        ? { title: `${shortestResource.label}を補充`, detail: `目標まであと${formatDays(defense.targetDays - shortestResource.days)}日分`, label: '不足分を見る', Icon: shortestResource.Icon, run: () => setShortageOpen(true) }
+        : !essentialGates.complete
+          ? { title: nextEssentialGate.label, detail: nextEssentialGate.detail, label: '確認する', Icon: ShieldCheck, run: () => setPage(nextEssentialGate.page, { target: nextEssentialGate.page === 'roadmap' ? essentialGateTaskTargets[nextEssentialGate.key] : null }) }
+          : { title: '備えを見直す', detail: '季節や家族の変化に合わせて確認', label: '計画を見る', Icon: ClipboardList, run: () => setPage('roadmap') };
+  const ActionIcon = nextAction.Icon;
+  const expiredCount = summary.rows.filter((item) => item.isExpired && Number(item.quantity) > 0).length;
+  const expiringCount = summary.rows.filter((item) => item.isExpiring && !item.isExpired && Number(item.quantity) > 0).length;
+  return <section className="home-dashboard home-overview wrap" aria-label="防災ホーム">
     <header className="home-heading">
-      <div><span className="kicker">TODAY'S READINESS</span><h1>わが家の防災状況</h1></div>
-      <div className="home-heading-actions"><button type="button" className="home-target-summary" aria-label={`備蓄日数の目標 ${defense.targetDays}日。変更する`} onClick={() => setTargetOpen(true)}><CalendarDays /><span><small>備蓄目標</small><b>{defense.targetDays}日</b></span><ChevronRight /></button><div className="household-summary" aria-label={`家族${state.household}人`}><Users /><b>{state.household}<small>人</small></b></div></div>
+      <h1>わが家の備え</h1>
+      <div className="home-heading-actions">
+        <div className="household-summary" aria-label={`家族${state.household}人`}><Users /><span>家族 <b>{state.household}</b>人</span></div>
+        <button type="button" className="home-target-summary" aria-label={`備蓄日数の目標 ${defense.targetDays}日。変更する`} onClick={() => setTargetOpen(true)}><CalendarDays /><span>目標 <b>{defense.targetDays}</b>日</span></button>
+      </div>
     </header>
     {Number(state.preparedness?.requestedHorizonDays) > MAX_STOCKPILE_TARGET_DAYS && <aside className="target-migration-note"><CalendarDays /><span><b>以前の{state.preparedness.requestedHorizonDays}日目標を、量の上限30日へ移行しました</b><small>30日以降は電源・代替手段・個別事情・快適性をスキルツリーで広げます。目標を確認するとこの案内は閉じます。</small></span><button type="button" onClick={() => setTargetOpen(true)}>目標を確認</button></aside>}
 
-    <section className="readiness-scene" aria-labelledby="readiness-scene-title">
-      <header>
-        <div><span className="kicker">SHELTER ← HOME</span><h2 id="readiness-scene-title">自宅から避難先までの備え</h2></div>
-        <p>確認したい絵を選んでください</p>
-      </header>
-      <div className="readiness-route">
+    <section className="home-overview-grid" aria-label="自宅から避難先までの備え">
+      <article className="home-stock-card" aria-labelledby="home-stock-title">
+        <h2 id="home-stock-title">自宅の備蓄</h2>
         <span className="visually-hidden" id="home-stockpile-description">{stockpileDescription}</span>
-        <button type="button" className="scene-stop scene-home" aria-label="自宅の備蓄情報を開く" aria-describedby="home-stockpile-description" onClick={() => setPage('inventory')}>
-          <span className="home-stockpile-bubble"><small>生活継続の目安</small><strong>{formatDays(stockpileDays)}<em>日分</em></strong><span>{targetGap ? `目標まで あと${formatDays(targetGap)}日分` : `${defense.targetDays}日目標を達成`}</span><i>水・食料・携帯トイレのうち最短</i>{calculationCaveat && <u>{calculationCaveat}</u>}</span>
-          <SceneHouseGraphic />
-          <span className="scene-label"><b>わが家</b><small>備蓄を見る</small></span>
+        <button type="button" className="home-stock-open" aria-label="自宅の備蓄情報を開く" aria-describedby="home-stockpile-description" onClick={() => setPage('inventory')}>
+          <span className="home-stock-hero"><span><strong>{formatDays(stockpileDays)}<small>日分</small></strong><span>水・食料・携帯トイレのうち最短</span></span><SceneHouseGraphic /></span>
+          {targetGap === 0 && <span className="home-stock-achieved">{targetStatus}</span>}
+          {calculationCaveat && <span className="home-stock-caveat">{calculationCaveat}</span>}
+          <span className="home-stock-link">備蓄を確認 <ArrowRight /></span>
         </button>
-        <span className="scene-route-line route-home-to-bag" aria-hidden="true"><ArrowLeft /><i /><i /></span>
-        <button type="button" className="scene-stop scene-traveler" aria-label="避難バッグを自動で準備" onClick={() => setPage('bags')}>
-          <span className="bag-emphasis">BAG</span>
-          <SceneTravelerGraphic />
-          <span className="scene-label"><b>持ち出す備え</b><small>バッグを見る</small></span>
+        <div className="home-resource-list" aria-label="備蓄日数の内訳">
+          {resources.map(({ key, label, category, days, Icon }) => {
+            const progress = Math.min(100, Math.max(0, days / defense.targetDays * 100));
+            return <button type="button" key={key} className={`home-resource-row${days < defense.targetDays && days === shortestResource.days ? ' is-shortest' : ''}`} aria-label={`${label} ${formatDays(days)}日分。${defense.targetDays}日目標。備蓄を見る`} onClick={() => setPage('inventory-category', { target: category })}>
+              <Icon /><b>{label}</b><span>{formatDays(days)}<small>日</small></span><span className="home-resource-track" aria-hidden="true"><i style={{ width: `${progress}%` }} /></span><ChevronRight />
+            </button>;
+          })}
+        </div>
+        <p className="home-stock-basis">登録済みの有効な備蓄から算出 · 食料は重量換算</p>
+      </article>
+
+      <section className="home-next-card" aria-labelledby="home-next-title">
+        <h2 id="home-next-title">次にすること</h2>
+        <div className="home-next-action"><span className="home-action-icon"><ActionIcon /></span><div><h3>{nextAction.title}</h3><p>{nextAction.detail}</p></div><button type="button" className="home-action-button" onClick={nextAction.run}>{nextAction.label}<ArrowRight /></button></div>
+        <button type="button" className="home-expiry-link" onClick={() => setPage(expiredCount ? 'inventory' : 'rolling')}>
+          <CalendarDays /><span><b>{expiredCount ? '期限切れの備蓄' : '期限が近い備蓄'}</b><small>{expiredCount ? '実物と登録内容を確認' : expiringCount ? '使う順番を確認' : '消費計画を見る'}</small></span><em>{expiredCount || expiringCount}品</em><ChevronRight />
         </button>
-        <span className="scene-route-line route-bag-to-shelter" aria-hidden="true"><ArrowLeft /><i /><i /></span>
-        <button type="button" className="scene-stop scene-shelter" aria-label={shelterName ? `避難先の情報を開く。登録先 ${shelterName}` : '避難先の情報を開く。未登録'} onClick={() => setShelterOpen(true)}>
-          <SceneShelterGraphic />
-          <span className="scene-label"><b>{shelterName || '避難先候補'}</b><small>{shelterName ? '登録情報を見る' : '候補を登録する'}</small></span>
-        </button>
-      </div>
-      <p className="scene-safety-note"><ShieldAlert />危険時は備蓄より身の安全と、自治体などの公的情報を優先してください。</p>
+      </section>
+
+      <section className="home-evacuation-card" aria-labelledby="home-evacuation-title">
+        <h2 id="home-evacuation-title">持ち出す・避難する</h2>
+        <div className="home-evacuation-links">
+          <button type="button" aria-label="避難バッグの中身と持ち出し準備を確認" onClick={() => setPage('bags')}><SceneBagGraphic /><span><b>避難バッグ</b><small>中身と持ち出し準備を確認</small></span><strong>バッグを見る <ArrowRight /></strong></button>
+          <button type="button" aria-label={shelterName ? `避難先の情報を開く。登録先 ${shelterName}` : '避難先の情報を開く。未登録'} onClick={() => setShelterOpen(true)}><SceneShelterGraphic /><span><b>避難先</b><small className={shelterName ? '' : 'is-unregistered'}>{shelterName || '未登録'}</small></span><strong>{shelterName ? '登録情報を見る' : '候補を登録'} <ArrowRight /></strong></button>
+        </div>
+      </section>
     </section>
 
     <details className={`priority-goals ${essentialGates.complete ? 'complete' : ''}`}>
-      <summary><span className="priority-summary-copy"><span className="kicker">ESSENTIAL SAFETY GATES</span><b id="priority-goals-title">命と衛生の必須確認</b><small>{essentialGates.complete ? '必須条件は確認済み。定期的に見直せます' : `次は「${nextEssentialGate.label}」を確認`}</small></span><span className="priority-goals-count">{essentialGates.completeCount}<small> / {essentialGates.gates.length}</small></span><span className="disclosure-label">すべて見る<ChevronDown /></span></summary>
+      <summary><span className="priority-summary-copy"><ShieldCheck aria-hidden="true" /><b id="priority-goals-title">命と衛生の必須確認</b><small>{essentialGates.complete ? '必須条件は確認済み。定期的に見直せます' : `次は「${nextEssentialGate.label}」を確認`}</small></span><span className="priority-goals-count">{essentialGates.completeCount}<small> / {essentialGates.gates.length}</small></span><span className="disclosure-label">すべて見る<ChevronDown /></span></summary>
       <div className="priority-goal-grid" role="region" aria-labelledby="priority-goals-title">{essentialGates.gates.map((gate) => {
         const Icon = gate.key === 'home' ? ShieldCheck : gate.key === 'risk' ? MapPin : gate.key === 'contact' ? Phone : gate.key === 'medicine' ? Heart : gate.key === 'water' ? Droplets : gate.key === 'food' ? ShoppingBasket : gate.key === 'toilet' ? Sparkles : Lightbulb;
         return <button type="button" className={gate.complete ? 'complete' : ''} key={gate.key} aria-label={`${gate.label}を確認する`} onClick={() => setPage(gate.page, { target: gate.page === 'roadmap' ? essentialGateTaskTargets[gate.key] : null })}><span className={`priority-goal-icon ${gate.key}`}><Icon /></span><span><small>{gate.label}</small><b>{gate.detail}</b><em>{gate.statusLabel}</em></span><strong>{gate.complete ? <Check /> : <ArrowRight />}{gate.complete ? '確認済み' : '確認する'}</strong></button>;
@@ -767,15 +793,12 @@ function Dashboard({ state, summary, setState, setPage, powerEntryRef }) {
       <p>{essentialGates.complete ? '必須条件を確認済みです。季節・家族構成・期限の変化に合わせて再点検してください。' : '平均点より先に、未確認の必須条件を一つずつ確認してください。'}</p>
     </details>
 
-    <div className="home-support-row">
-      <button type="button" className="home-progress-card" aria-label={`備えの進捗 ${defense.score}% の詳細を開く`} onClick={() => setPage('roadmap')}>
-        <span className="home-progress-ring" style={{ '--score': `${defense.score * 3.6}deg` }}><b>{defense.score}<small>%</small></b></span>
-        <span><small>備えの進捗（参考）</small><b>{defense.requiredStage.label}</b><em>次：{defense.nextTask?.title || (targetGap ? '水・食料を目標日数まで確保' : '登録項目を再確認')}</em></span><ArrowRight />
-      </button>
-      <nav className="home-utility-actions" aria-label="ホームのクイック操作">
-        <button ref={powerEntryRef} aria-label="停電時の電力を設計" onClick={() => setPage('power')}><Zap /><span><b>電力設計</b><small>蓄電池・太陽光</small></span><ChevronRight /></button>
-      </nav>
-    </div>
+    <nav className="home-secondary-links" aria-label="ホームのクイック操作">
+      <button type="button" ref={powerEntryRef} aria-label="停電時の電力を設計" onClick={() => setPage('power')}><span><Zap /></span><b>電力設計</b><ChevronRight /></button>
+      <button type="button" aria-label="備えの計画を見る" onClick={() => setPage('roadmap')}><span><ClipboardList /></span><b>備えの計画</b><ChevronRight /></button>
+    </nav>
+    <p className="home-safety-note"><ShieldAlert />危険時は備蓄より身の安全と、自治体などの公的情報を優先してください。</p>
+    {shortageOpen && <StockpileCalculationDialog summary={summary} items={state.inventory} household={state.household} targetDays={defense.targetDays} today={today} onClose={() => setShortageOpen(false)} onAction={() => { setShortageOpen(false); setPage('inventory-category', { target: shortestResource.category }); }} />}
     {targetOpen && <TargetDaysDialog value={defense.targetDays} onClose={() => setTargetOpen(false)} onSave={(value) => { setTargetDays(value); setTargetOpen(false); }} />}
     {shelterOpen && <ShelterInfoDialog contact={state.contact} onClose={() => setShelterOpen(false)} onOpenPlan={() => { setShelterOpen(false); setPage('plan'); }} />}
   </section>;
