@@ -16,21 +16,6 @@ const openInventoryCategory = (categoryName) => {
   fireEvent.click(within(screen.getByRole('group', { name: '備蓄カテゴリ' })).getByRole('button', { name: categoryName }));
 };
 
-const openHomeSceneMenu = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'わが家のメニューを開く' }));
-  return screen.getByRole('region', { name: 'わが家で整えること' });
-};
-
-const openInventoryFromHome = () => {
-  const menu = openHomeSceneMenu();
-  fireEvent.click(within(menu).getByRole('button', { name: /^備蓄/ }));
-};
-
-const openBagSceneMenu = () => {
-  fireEvent.click(screen.getByRole('button', { name: '持ち出しバッグのメニューを開く' }));
-  return screen.getByRole('region', { name: '持ち出すバッグを選ぶ' });
-};
-
 describe('電力設計ページの導線', () => {
   beforeEach(() => {
     if (!globalThis.localStorage) {
@@ -78,8 +63,8 @@ describe('電力設計ページの導線', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(container.querySelectorAll('main')).toHaveLength(1);
     expect(screen.getByLabelText('家族3人')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /14日/ })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'わが家の防災状況' })).toHaveFocus());
+    expect(screen.getByRole('button', { name: '備蓄日数の目標 14日。変更する' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'わが家の備え' })).toHaveFocus());
   });
 
   it('必須の初期設定中は背景を操作対象から外し、フォーカスをダイアログ内に留める', () => {
@@ -212,7 +197,7 @@ describe('電力設計ページの導線', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(container.querySelector('main')).not.toHaveAttribute('inert');
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).inventory).toEqual([]);
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'わが家の防災状況' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'わが家の備え' })).toHaveFocus());
   });
 
   it('復旧コピーを作れない場合は、保護ファイルを保存するまで元キーの置換を許可しない', () => {
@@ -341,12 +326,10 @@ describe('電力設計ページの導線', () => {
     fireEvent.click(screen.getByRole('button', { name: '次へ' }));
     fireEvent.click(screen.getByRole('button', { name: 'あとで設定' }));
 
-    expect(document.querySelectorAll('main')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'わが家のメニューを開く' })).toHaveAccessibleDescription(/生活継続の目安 0\.0日分/);
-    const bagMenu = openBagSceneMenu();
-    fireEvent.click(within(bagMenu).getByRole('button', { name: /^一次バッグ/ }));
-    fireEvent.click(screen.getByRole('button', { name: '装備ケースを閉じる' }));
+    expect(screen.getByRole('button', { name: '自宅の備蓄情報を開く' })).toHaveAccessibleDescription(/生活継続の目安 0\.0日分/);
+    fireEvent.click(screen.getByRole('button', { name: '避難バッグの中身と持ち出し準備を確認' }));
     expect(screen.getAllByText('自動モードは未設定です')).toHaveLength(2);
+    expect(screen.getAllByText('方式を選ぶまで中身は配列しません')).toHaveLength(2);
   });
 
   it('在庫未登録でも命をつなぐ3分類を通知し、登録画面へ案内する', () => {
@@ -549,7 +532,7 @@ describe('電力設計ページの導線', () => {
     expect(within(priorities).getByRole('button', { name: '携帯トイレを確認する' })).toBeInTheDocument();
     expect(within(priorities).queryByText(/電気7日/)).not.toBeInTheDocument();
     expect(within(priorityDisclosure).getByText(/平均点より先に/)).toBeInTheDocument();
-    const referenceScore = screen.getByText('備えの進捗（参考）').closest('.home-progress-card');
+    const referenceScore = screen.getByRole('button', { name: '備えの計画を見る' });
     expect(priorities.compareDocumentPosition(referenceScore) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(within(priorities).getByRole('button', { name: '住まいの安全を確認する' }));
@@ -561,7 +544,7 @@ describe('電力設計ページの導線', () => {
     await waitFor(() => expect(furnitureMission).toHaveFocus());
   });
 
-  it('家・バッグ・避難先を一続きのグラフィックで案内し、避難先候補をその場で確認できる', () => {
+  it('備蓄・バッグ・避難先のカードから確認でき、避難先を閉じるとフォーカスが戻る', () => {
     const saved = createSeededState();
     saved.onboarding = { completed: true, completedAt: '2026-08-17T00:00:00.000Z' };
     saved.contact = { ...saved.contact, shelter: '市立青葉小学校 体育館', phone: '090-0000-0000' };
@@ -570,29 +553,16 @@ describe('電力設計ページの導線', () => {
     render(<App />);
 
     const scene = screen.getByRole('region', { name: '自宅から避難先までの備え' });
-    const house = within(scene).getByRole('button', { name: 'わが家のメニューを開く' });
-    const bag = within(scene).getByRole('button', { name: '持ち出しバッグのメニューを開く' });
+    const house = within(scene).getByRole('button', { name: '自宅の備蓄情報を開く' });
+    const bag = within(scene).getByRole('button', { name: '避難バッグの中身と持ち出し準備を確認' });
     const shelter = within(scene).getByRole('button', { name: '避難先の情報を開く。登録先 市立青葉小学校 体育館' });
     expect(house).toHaveAccessibleDescription('生活継続の目安 0.1日分。目標まであと6.9日分。水・食料・携帯トイレのうち最短');
     expect(house.compareDocumentPosition(bag) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(bag.compareDocumentPosition(shelter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(scene.querySelector('.house-wall-shade')).toBeInTheDocument();
-    expect(scene.querySelector('.backpack-flap')).toBeInTheDocument();
+    expect(scene.querySelector('.home-backpack-flap')).toBeInTheDocument();
     expect(scene.querySelector('.shelter-canopy')).toBeInTheDocument();
     expect(scene.querySelector('.shelter-ramp')).toBeInTheDocument();
-
-    fireEvent.click(house);
-    const homeMenu = within(scene).getByRole('region', { name: 'わが家で整えること' });
-    expect(within(homeMenu).getByRole('button', { name: /^備蓄/ })).toBeInTheDocument();
-    expect(within(homeMenu).getByRole('button', { name: /^ローリングストック/ })).toBeInTheDocument();
-    expect(within(homeMenu).getByRole('button', { name: /^防災予算計画/ })).toBeInTheDocument();
-    expect(window.location.hash).toBe('#/home');
-
-    fireEvent.click(bag);
-    const bagMenu = within(scene).getByRole('region', { name: '持ち出すバッグを選ぶ' });
-    expect(within(bagMenu).getByRole('button', { name: /^一次バッグ/ })).toBeInTheDocument();
-    expect(within(bagMenu).getByRole('button', { name: /^二次バッグ/ })).toBeInTheDocument();
-    expect(within(bagMenu).getByText(/二次バッグを取りに自宅へ戻らない/)).toBeVisible();
 
     shelter.focus();
     fireEvent.click(shelter);
@@ -603,22 +573,66 @@ describe('電力設計ページの導線', () => {
     expect(shelter).toHaveFocus();
   });
 
-  it('わが家の選択トレイからローリングストックと防災予算計画を直接開く', () => {
+  it('登録在庫から最短の資源を案内し、内訳から該当分類を開く', () => {
+    const saved = createSeededState();
+    saved.onboarding = { completed: true };
+    saved.inventory = saved.inventory.map((item) => item.id === 'water' ? { ...item, quantity: 60 }
+      : item.id === 'rice' ? { ...item, quantity: 24 }
+        : item.id === 'toilet' ? { ...item, quantity: 30 } : item);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
-
-    let menu = openHomeSceneMenu();
-    fireEvent.click(within(menu).getByRole('button', { name: /^ローリングストック/ }));
-    expect(window.location.hash).toBe('#/rolling');
-    expect(screen.getByRole('heading', { name: 'ローリングストック消費計画' })).toBeInTheDocument();
-
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'メインナビゲーション' })).getByRole('button', { name: 'ホーム' }));
-    menu = openHomeSceneMenu();
-    fireEvent.click(within(menu).getByRole('button', { name: /^防災予算計画/ }));
-    expect(window.location.hash).toBe('#/inventory');
-    expect(screen.getByRole('dialog', { name: '予算で、いつ何を揃えるか' })).toBeInTheDocument();
+    const next = screen.getByRole('region', { name: '次にすること' });
+    expect(within(next).getByRole('heading', { name: '携帯トイレを補充' })).toBeInTheDocument();
+    expect(within(next).getByText('目標まであと4.0日分')).toBeVisible();
+    const shortage = within(next).getByRole('button', { name: '不足分を見る' });
+    shortage.focus();
+    fireEvent.click(shortage);
+    const detail = screen.getByRole('dialog', { name: '主要備蓄の参考日数と不足' });
+    expect(within(detail).getByText('携帯トイレ')).toBeVisible();
+    fireEvent.click(within(detail).getByRole('button', { name: '閉じる' }));
+    expect(shortage).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: '携帯トイレ 3.0日分。7日目標。備蓄を見る' }));
+    expect(window.location.hash).toBe('#/inventory-category/hygiene');
+    expect(screen.getByRole('heading', { name: '衛生の備蓄' })).toBeInTheDocument();
   });
 
-  it('内容量を計算できない備蓄があると生活継続日数の注意を吹き出し内に表示する', () => {
+  it('空の在庫から登録へ進み、画像のサンプル日数を表示しない', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...createDefaultState(), onboarding: { completed: true } }));
+    render(<App />);
+    const next = screen.getByRole('region', { name: '次にすること' });
+    expect(within(next).getByRole('heading', { name: '手元の備蓄を登録' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '自宅の備蓄情報を開く' })).toHaveAccessibleDescription(/生活継続の目安 0\.0日分/);
+    fireEvent.click(within(next).getByRole('button', { name: '備蓄を登録' }));
+    expect(window.location.hash).toBe('#/inventory');
+    expect(screen.getByRole('button', { name: '備蓄品を追加' })).toBeInTheDocument();
+  });
+
+  it('数量不足を買い足す前に、確認待ちの備蓄内容へ案内する', () => {
+    const saved = createSeededState();
+    saved.onboarding = { completed: true };
+    saved.inventory = saved.inventory.map((item) => item.id === 'water' ? { ...item, expiry: '', expiryMode: 'unknown' } : item);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    render(<App />);
+    const next = screen.getByRole('region', { name: '次にすること' });
+    expect(within(next).getByRole('heading', { name: '登録内容を確認' })).toBeVisible();
+    fireEvent.click(within(next).getByRole('button', { name: '確認する' }));
+    expect(window.location.hash).toBe('#/inventory-category/water');
+  });
+
+  it('期限切れの備蓄を消費提案と区別し、在庫確認へ案内する', () => {
+    const saved = createSeededState();
+    saved.onboarding = { completed: true };
+    saved.inventory = saved.inventory.map((item) => item.id === 'rice' ? { ...item, expiry: '2000-01-01' } : item);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    render(<App />);
+    const expiry = screen.getByRole('button', { name: /期限切れの備蓄/ });
+    expect(within(expiry).getByText('1品')).toBeInTheDocument();
+    expect(within(expiry).getByText('実物と登録内容を確認')).toBeVisible();
+    fireEvent.click(expiry);
+    expect(window.location.hash).toBe('#/inventory');
+  });
+
+  it('内容量を計算できない備蓄があると生活継続日数の注意を備蓄カード内に表示する', () => {
     const saved = createSeededState();
     saved.onboarding = { completed: true, completedAt: '2026-08-17T00:00:00.000Z' };
     saved.inventory = saved.inventory.map((item) => item.id === 'water' ? { ...item, volumeMl: 0 } : item);
@@ -628,7 +642,7 @@ describe('電力設計ページの導線', () => {
     expect(screen.getByText('内容量未登録の水は日数に含みません')).toBeVisible();
   });
 
-  it('期限切れ・確認待ちの主要備蓄を生活継続日数から除外したことを吹き出しに明記する', () => {
+  it('期限切れ・確認待ちの主要備蓄を生活継続日数から除外したことを備蓄カードに明記する', () => {
     const saved = createSeededState();
     saved.onboarding = { completed: true, completedAt: '2026-08-17T00:00:00.000Z' };
     saved.inventory = saved.inventory.map((item) => item.id === 'water'
@@ -637,12 +651,12 @@ describe('電力設計ページの導線', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
 
-    const house = screen.getByRole('button', { name: 'わが家のメニューを開く' });
+    const house = screen.getByRole('button', { name: '自宅の備蓄情報を開く' });
     expect(within(house).getByText('主要備蓄の期限切れ・確認待ちは日数から除外')).toBeVisible();
     expect(house).toHaveAccessibleDescription(/主要備蓄の期限切れ・確認待ちは日数から除外/);
   });
 
-  it('重量日数が目標を満たしても食料構成の未確認を吹き出し内に残す', () => {
+  it('重量日数が目標を満たしても食料構成の未確認を備蓄カード内に残す', () => {
     const saved = createSeededState();
     saved.onboarding = { completed: true, completedAt: '2026-08-17T00:00:00.000Z' };
     saved.household = 1;
@@ -653,7 +667,7 @@ describe('電力設計ページの導線', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
 
-    const house = screen.getByRole('button', { name: 'わが家のメニューを開く' });
+    const house = screen.getByRole('button', { name: '自宅の備蓄情報を開く' });
     expect(within(house).getByText('7日目標を達成')).toBeVisible();
     expect(within(house).getByText('食料の構成・家族適合は未確認です')).toBeVisible();
     expect(house).toHaveAccessibleDescription(/食料の構成・家族適合は未確認/);
@@ -661,7 +675,8 @@ describe('電力設計ページの導線', () => {
 
   it('家から備蓄ダッシュボードを開き、水位つき分類から品目の詳細ページへ移動できる', async () => {
     render(<App />);
-    openInventoryFromHome();
+    const house = screen.getByRole('button', { name: '自宅の備蓄情報を開く' });
+    fireEvent.click(house);
 
     expect(window.location.hash).toBe('#/inventory');
     await waitFor(() => expect(screen.getByRole('heading', { name: 'わが家の備蓄' })).toHaveFocus());
@@ -694,7 +709,7 @@ describe('電力設計ページの導線', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
 
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
     const nextActions = screen.getByRole('region', { name: '次に使う・確認する備蓄' });
     expect(within(nextActions).getByText('今週食べるアルファ米')).toBeInTheDocument();
     expect(within(nextActions).getByText('消費時期です')).toBeInTheDocument();
@@ -713,7 +728,7 @@ describe('電力設計ページの導線', () => {
     saved.inventory = [{ id: 'food-test', name: '保存食', category: 'food', tier: 1, unit: '袋', quantity: 3, target: 3, price: 100, foodWeightG: 450, expiry: '2030-01-01' }];
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
 
     expect(screen.queryByRole('group', { name: '備蓄レベルの樹形図' })).not.toBeInTheDocument();
     const launcher = screen.getByRole('button', { name: '備蓄スキルツリーを開く。達成確認可能 1件' });
@@ -745,7 +760,7 @@ describe('電力設計ページの導線', () => {
     saved.inventory = [{ id: 'food-test', name: '保存食', category: 'food', tier: 1, unit: '袋', quantity: 3, target: 3, price: 100, foodWeightG: 450, expiry: '2030-01-01' }];
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     const { container } = render(<App />);
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
     fireEvent.click(screen.getByRole('button', { name: /備蓄スキルツリーを開く/ }));
 
     const food = screen.getByRole('button', { name: '食料（重量換算）3日分、現在3日分、確認できます' });
@@ -769,7 +784,7 @@ describe('電力設計ページの導線', () => {
     saved.preparedness.stockpileSkillClaims = ['food-1', 'food-3'];
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
 
     const launcher = screen.getByRole('button', { name: '備蓄スキルツリーを開く。再確認が必要 1件' });
     expect(launcher).toHaveClass('has-review');
@@ -787,7 +802,7 @@ describe('電力設計ページの導線', () => {
   it('水・食料・衛生を重点表示し、分類カードの長押しで意味を確認できる', () => {
     vi.useFakeTimers();
     render(<App />);
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
     const categories = screen.getByRole('group', { name: '備蓄カテゴリ' });
     const water = within(categories).getByRole('button', { name: '水分の備蓄を表示。7日目標の達成度 21%' });
     const food = within(categories).getByRole('button', { name: '食料の備蓄を表示。7日目標の達成度 21%' });
@@ -817,7 +832,7 @@ describe('電力設計ページの導線', () => {
   it('分類カード上でスクロールすると長押し説明を誤表示しない', () => {
     vi.useFakeTimers();
     render(<App />);
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
     const water = screen.getByRole('button', { name: /水分の備蓄を表示/ });
     fireEvent.pointerDown(water, { pointerType: 'touch', pointerId: 9, button: 0, clientX: 10, clientY: 10 });
     fireEvent.pointerMove(water, { pointerType: 'touch', pointerId: 9, clientX: 10, clientY: 40 });
@@ -831,7 +846,7 @@ describe('電力設計ページの導線', () => {
     saved.inventory = saved.inventory.map((item) => item.category === 'comfort' ? { ...item, target: 0 } : item);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
 
     const comfort = screen.getByRole('button', { name: '快適の備蓄を表示。目標未設定' });
     expect(within(comfort).getByText('目標未設定')).toBeInTheDocument();
@@ -845,7 +860,7 @@ describe('電力設計ページの導線', () => {
     saved.inventory = saved.inventory.map((item) => item.category === 'water' ? { ...item, expiry: '2020-01-01' } : item);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
 
     const water = screen.getByRole('button', { name: '水分の備蓄を表示。7日目標の達成度 0%' });
     expect(within(water).getByText('0%')).toBeInTheDocument();
@@ -859,7 +874,7 @@ describe('電力設計ページの導線', () => {
     saved.inventory = saved.inventory.map((item) => item.id === 'water' ? { ...item, quantity: 83.9 } : item);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
 
     const water = screen.getByRole('button', { name: '水分の備蓄を表示。7日目標の達成度 99%' });
     expect(water.querySelector('[data-liquid-fill]').style.getPropertyValue('--fill-level')).toBe('99%');
@@ -871,7 +886,7 @@ describe('電力設計ページの導線', () => {
     saved.inventory = saved.inventory.map((item) => item.id === 'gas' ? { ...item, target: 0 } : item);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
 
     const heat = screen.getByRole('button', { name: '燃料の備蓄を表示。登録目標の達成度 0%' });
     expect(heat.querySelector('[data-liquid-fill]').style.getPropertyValue('--fill-level')).toBe('0%');
@@ -891,7 +906,7 @@ describe('電力設計ページの導線', () => {
 
     expect(screen.getByLabelText('太陽光から蓄電池を経由して負荷へ流れる電力')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'ホームへ戻る' }));
-    expect(screen.getByRole('heading', { name: 'わが家の防災状況' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'わが家の備え' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '停電時の電力を設計' })).toHaveFocus();
     expect(container.querySelector('.app-shell')).not.toHaveClass('power-active');
     expect(document.documentElement).not.toHaveClass('power-document-active');
@@ -916,7 +931,7 @@ describe('電力設計ページの導線', () => {
   it('防災力ページに旧電力プランナーを埋め込まない', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /備えの進捗 .* の詳細を開く/ }));
+    fireEvent.click(screen.getByRole('button', { name: '備えの計画を見る' }));
 
     expect(screen.getByRole('heading', { name: '防災力ロードマップ' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '停電時の電力を、一つの流れで設計' })).not.toBeInTheDocument();
@@ -925,13 +940,9 @@ describe('電力設計ページの導線', () => {
   it('避難バッグはホームの避難導線へ合流し、常設ナビを増やさない', () => {
     render(<App />);
 
-    const bagMenu = openBagSceneMenu();
-    expect(within(bagMenu).getByRole('button', { name: /^一次バッグ/ })).toBeInTheDocument();
-    expect(within(bagMenu).getByRole('button', { name: /^二次バッグ/ })).toBeInTheDocument();
-    fireEvent.click(within(bagMenu).getByRole('button', { name: /^一次バッグ/ }));
+    const scene = screen.getByRole('region', { name: '自宅から避難先までの備え' });
+    fireEvent.click(within(scene).getByRole('button', { name: '避難バッグの中身と持ち出し準備を確認' }));
     expect(window.location.hash).toBe('#/bags');
-    expect(screen.getByRole('dialog', { name: '1次避難バッグ' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '装備ケースを閉じる' }));
     expect(screen.getByRole('heading', { name: '避難バッグを自動で準備' })).toBeInTheDocument();
     expect(screen.getByText(/自宅や経路の安全を確認できない場合は帰宅せず/)).toBeVisible();
     const purposeGuide = screen.getByText('2つのバッグの使い分け').closest('details');
@@ -951,7 +962,7 @@ describe('電力設計ページの導線', () => {
 
   it('理想構成の不足品を防災予算計画へ追加し、想定単価を保存できる', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '避難バッグを自動で準備' }));
+    fireEvent.click(screen.getByRole('button', { name: '避難バッグの中身と持ち出し準備を確認' }));
     fireEvent.click(screen.getAllByRole('button', { name: /自動モードを設定/ })[0]);
     const loadoutDialog = screen.getByRole('dialog', { name: '1次避難バッグ' });
     fireEvent.click(within(loadoutDialog).getByRole('radio', { name: /理想構成/ }));
@@ -976,7 +987,7 @@ describe('電力設計ページの導線', () => {
     render(<App />);
     const desktopNavigation = screen.getByRole('navigation', { name: 'メインナビゲーション' });
 
-    fireEvent.click(screen.getByRole('button', { name: /備えの進捗 .* の詳細を開く/ }));
+    fireEvent.click(screen.getByRole('button', { name: '備えの計画を見る' }));
     const roadmap = screen.getByText('6段階の防災マップ').closest('details');
     expect(roadmap).not.toHaveAttribute('open');
     expect(screen.getByRole('heading', { name: 'いまは、これだけ' })).toBeInTheDocument();
@@ -1318,7 +1329,7 @@ describe('電力設計ページの導線', () => {
 
     window.history.replaceState({}, '', '#/home');
     window.dispatchEvent(new PopStateEvent('popstate'));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'わが家の防災状況' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'わが家の備え' })).toBeInTheDocument());
   });
 
   it('緊急メモは安全・公的情報・避難判断・連絡の順を最初に表示する', () => {
@@ -1341,7 +1352,7 @@ describe('電力設計ページの導線', () => {
   it('72時間と携帯トイレ1週間の目安を関連箇所の補足で確認できる', () => {
     render(<App />);
 
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
     fireEvent.click(screen.getByRole('button', { name: /衛生の備蓄を表示/ }));
     fireEvent.click(screen.getByRole('button', { name: '携帯トイレ7日分の目安' }));
     let dialog = screen.getByRole('dialog', { name: '携帯トイレはまず1週間分' });
@@ -1503,14 +1514,14 @@ describe('電力設計ページの導線', () => {
 
   it('備蓄検索は支援技術から名前で特定できる', () => {
     render(<App />);
-    openInventoryFromHome();
+    fireEvent.click(screen.getByRole('button', { name: '自宅の備蓄情報を開く' }));
     fireEvent.click(screen.getByRole('button', { name: /水分の備蓄を表示/ }));
     expect(screen.getByRole('textbox', { name: '備蓄品を検索' })).toBeInTheDocument();
   });
 
   it('ミッション完了後は次のミッション見出しへフォーカスする', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /備えの進捗 .* の詳細を開く/ }));
+    fireEvent.click(screen.getByRole('button', { name: '備えの計画を見る' }));
     fireEvent.click(screen.getAllByRole('button', { name: '地域の災害リスクを確認を達成にする' })[0]);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'いまは、これだけ' })).toHaveFocus());
   });
