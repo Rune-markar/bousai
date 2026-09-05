@@ -124,11 +124,16 @@ export function usableInventory(items = [], today = new Date()) {
   return items.filter((item) => Number(item.quantity) > 0 && isUnexpiredInventoryItem(item, today));
 }
 
+export function portableToiletUnitUses(item) {
+  if (/^回(?:分)?$/.test(String(item.unit || '').trim())) return 1;
+  return Math.min(10000, Math.max(1, Math.floor(Number(item.toiletUsesPerUnit) || 1)));
+}
+
 export function portableToiletUses(items = [], today = new Date()) {
   const counts = { kit: 0, bag: 0, coagulant: 0 };
   for (const item of usableInventory(items, today)) {
     const kind = portableToiletItemKind(item);
-    if (kind) counts[kind] += Math.max(0, Number(item.quantity) || 0);
+    if (kind) counts[kind] += Math.max(0, Number(item.quantity) || 0) * portableToiletUnitUses(item);
   }
   return counts.kit + Math.min(counts.bag, counts.coagulant);
 }
@@ -410,12 +415,12 @@ export function stockpileBudgetProjection(items, household = 1, targetDays = 7, 
   const definitions = [
     { key: 'water', label: '水', priority: 0, daily: people * WATER_ML_PER_PERSON_DAY, amount: (item) => isDrinkingCookingWater(item) ? Number(item.volumeMl) || 0 : 0 },
     { key: 'food', label: '食料', priority: 1, daily: people * FOOD_GRAMS_PER_PERSON_DAY, amount: (item) => item.category === 'food' ? Number(item.foodWeightG) || 0 : 0 },
-    { key: 'toilet', label: '携帯トイレ', priority: 2, daily: people * TOILET_USES_PER_PERSON_DAY, amount: (item) => portableToiletItemKind(item) === 'kit' ? 1 : 0, stocked: () => portableToiletUses(items, today) },
+    { key: 'toilet', label: '携帯トイレ', priority: 2, daily: people * TOILET_USES_PER_PERSON_DAY, amount: (item) => portableToiletItemKind(item) === 'kit' ? portableToiletUnitUses(item) : 0, stocked: () => portableToiletUses(items, today) },
   ];
   const toiletPurchaseOption = (pool, missing, currentCounts) => {
     const cheapest = (kind) => pool.filter((item) => portableToiletItemKind(item) === kind && Number(item.price) > 0)
-      .sort((a, b) => Number(a.price) - Number(b.price) || (Number(a.tier) || 3) - (Number(b.tier) || 3))[0];
-    const kit = cheapest('kit');
+      .sort((a, b) => Number(a.price) / portableToiletUnitUses(a) - Number(b.price) / portableToiletUnitUses(b) || (Number(a.tier) || 3) - (Number(b.tier) || 3))[0];
+    const kits = pool.filter((item) => portableToiletItemKind(item) === 'kit' && Number(item.price) > 0);
     const bag = cheapest('bag');
     const coagulant = cheapest('coagulant');
     const quantity = missing > 0 ? Math.ceil(missing) : 0;
@@ -431,24 +436,25 @@ export function stockpileBudgetProjection(items, household = 1, targetDays = 7, 
       else purchaseSteps.push({ key, quantity: 1, unitPrice, items: itemsToBuy });
     };
 
-    // Each action below adds exactly one usable toilet use. Existing unmatched
-    // bags or coagulant are completed first when that is cheaper than a kit;
-    // once balanced, compare a new component pair with a complete kit.
-    for (let index = 0; index < quantity; index += 1) {
+    // Purchase whole packages. Component packs only add the uses for which
+    // both a bag and coagulant are available; no fractional boxes are priced.
+    let supplied = 0;
+    while (supplied < quantity) {
       const options = [];
-      if (kit) options.push({ cost: Number(kit.price), items: [kit], kind: 'kit' });
-      if (bagCount > coagulantCount && coagulant) options.push({ cost: Number(coagulant.price), items: [coagulant], kind: 'coagulant' });
-      else if (coagulantCount > bagCount && bag) options.push({ cost: Number(bag.price), items: [bag], kind: 'bag' });
-      else if (bag && coagulant) options.push({ cost: Number(bag.price) + Number(coagulant.price), items: [bag, coagulant], kind: 'pair' });
-      const selected = options.sort((a, b) => a.cost - b.cost)[0];
+      for (const kit of kits) options.push({ cost: Number(kit.price), items: [kit], uses: portableToiletUnitUses(kit), bag: 0, coagulant: 0 });
+      const parts = [];
+      if (bagCount <= coagulantCount && bag) parts.push(bag);
+      if (coagulantCount <= bagCount && coagulant) parts.push(coagulant);
+      const addedBag = parts.includes(bag) ? portableToiletUnitUses(bag) : 0;
+      const addedCoagulant = parts.includes(coagulant) ? portableToiletUnitUses(coagulant) : 0;
+      const uses = Math.min(bagCount + addedBag, coagulantCount + addedCoagulant) - Math.min(bagCount, coagulantCount);
+      if (uses > 0) options.push({ cost: parts.reduce((sum, item) => sum + Number(item.price), 0), items: parts, uses, bag: addedBag, coagulant: addedCoagulant });
+      const selected = options.sort((a, b) => a.cost / Math.min(quantity - supplied, a.uses) - b.cost / Math.min(quantity - supplied, b.uses))[0];
       if (!selected) return null;
       appendStep(selected.items);
-      if (selected.kind === 'bag') bagCount += 1;
-      if (selected.kind === 'coagulant') coagulantCount += 1;
-      if (selected.kind === 'pair') {
-        bagCount += 1;
-        coagulantCount += 1;
-      }
+      supplied += selected.uses;
+      bagCount += selected.bag;
+      coagulantCount += selected.coagulant;
     }
 
     const estimatedCost = purchaseSteps.reduce((sum, step) => sum + step.quantity * step.unitPrice, 0);
@@ -464,9 +470,9 @@ export function stockpileBudgetProjection(items, household = 1, targetDays = 7, 
     return {
       itemId: components.map((item) => item.itemId).join('+'),
       name: components.map((item) => item.name).join('＋'),
-      unit: singleItem ? singleItem.unit || '個' : singleStep ? '組' : '回分',
-      unitPrice: singleStep ? singleStep.unitPrice : estimatedCost / quantity,
-      quantity,
+      unit: singleItem ? singleItem.unit || '個' : '組',
+      unitPrice: singleStep ? singleStep.unitPrice : estimatedCost / purchaseSteps.reduce((sum, step) => sum + step.quantity, 0),
+      quantity: purchaseSteps.reduce((sum, step) => sum + step.quantity, 0),
       estimatedCost,
       components,
       purchaseSteps,
@@ -474,7 +480,7 @@ export function stockpileBudgetProjection(items, household = 1, targetDays = 7, 
   };
   const currentToiletCounts = usableInventory(items, today).reduce((counts, item) => {
     const kind = portableToiletItemKind(item);
-    if (kind) counts[kind] += Math.max(0, Number(item.quantity) || 0);
+    if (kind) counts[kind] += Math.max(0, Number(item.quantity) || 0) * portableToiletUnitUses(item);
     return counts;
   }, { kit: 0, bag: 0, coagulant: 0 });
   const resources = definitions.map((resource) => {
@@ -567,12 +573,20 @@ export function transactionInsights(transactions = [], now = new Date()) {
     return Number.isFinite(occurredAt.getTime()) && occurredAt >= cutoff && occurredAt <= upperBound;
   });
   const totals = new Map();
-  for (const entry of recent) totals.set(entry.name, (totals.get(entry.name) || 0) + Math.abs(Number(entry.quantityDelta) || 0));
+  const quantities = new Map();
+  for (const entry of recent) {
+    totals.set(entry.name, (totals.get(entry.name) || 0) + 1);
+    const key = JSON.stringify([entry.productId || entry.name, entry.unit || '']);
+    const current = quantities.get(key) || { name: entry.name, unit: entry.unit || '', quantity: 0 };
+    current.quantity += Math.abs(Number(entry.quantityDelta) || 0);
+    quantities.set(key, current);
+  }
   const top = [...totals.entries()].sort((a, b) => b[1] - a[1])[0] || null;
   return {
-    consumed30Days: recent.reduce((sum, entry) => sum + Math.abs(Number(entry.quantityDelta) || 0), 0),
-    discarded30Days: recent.filter((entry) => entry.type === 'discard' || entry.reason === '期限切れ・廃棄').reduce((sum, entry) => sum + Math.abs(Number(entry.quantityDelta) || 0), 0),
-    topConsumed: top ? { name: top[0], quantity: top[1] } : null,
+    consumed30Days: recent.length,
+    discarded30Days: recent.filter((entry) => entry.type === 'discard' || entry.reason === '期限切れ・廃棄').length,
+    topConsumed: top ? { name: top[0], entries: top[1] } : null,
+    quantities: [...quantities.values()],
     entries30Days: recent.length,
   };
 }

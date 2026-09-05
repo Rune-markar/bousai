@@ -385,7 +385,7 @@ describe('電力設計ページの導線', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '通知一覧を開く（3件）' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: '今、対応すること' })).getByRole('button', { name: /保存水 2L/ }));
-    const itemDialog = screen.getByRole('dialog', { name: '備蓄品を編集' });
+    const itemDialog = screen.getByRole('dialog', { name: /備蓄品.*を編集/ });
     fireEvent.change(within(itemDialog).getByLabelText('期限または交換日'), { target: { value: '2099-12-31' } });
     fireEvent.click(within(itemDialog).getByRole('button', { name: '保存する' }));
 
@@ -408,7 +408,7 @@ describe('電力設計ページの導線', () => {
     openInventoryCategory(/水分の備蓄を表示/);
 
     expect(screen.getByText('登録内容を確認してください')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '飲料水 500mlの登録内容を実物と確認して在庫に反映' }));
+    fireEvent.click(screen.getByRole('button', { name: /飲料水 500ml.*の登録内容を実物と確認して在庫に反映/ }));
 
     expect(screen.queryByText('登録内容を確認してください')).not.toBeInTheDocument();
     await waitFor(() => expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).inventory[0]).not.toHaveProperty('verificationStatus'));
@@ -432,8 +432,8 @@ describe('電力設計ページの導線', () => {
 
     expect(screen.getAllByText('同じバーコードの登録内容が一致しません')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /登録内容を実物と確認して在庫に反映/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: '保存食を編集' })[0]);
-    const dialog = screen.getByRole('dialog', { name: '備蓄品を編集' });
+    fireEvent.click(screen.getAllByRole('button', { name: /保存食.*を編集/ })[0]);
+    const dialog = screen.getByRole('dialog', { name: /備蓄品.*を編集/ });
     fireEvent.change(within(dialog).getByText('1単位あたりの食料重量（g）').closest('label').querySelector('input'), { target: { value: '150' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '保存する' }));
 
@@ -464,9 +464,9 @@ describe('電力設計ページの導線', () => {
     openInventoryCategory(/水分の備蓄を表示/);
 
     expect(screen.getByText('水の用途を確認してください')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '水タンクの登録内容を実物と確認して在庫に反映' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '水タンクを編集' }));
-    const dialog = screen.getByRole('dialog', { name: '備蓄品を編集' });
+    expect(screen.queryByRole('button', { name: /水タンク.*の登録内容を実物と確認して在庫に反映/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /水タンク.*を編集/ }));
+    const dialog = screen.getByRole('dialog', { name: /備蓄品.*を編集/ });
     fireEvent.change(within(dialog).getByLabelText('水の用途'), { target: { value: 'drinking-cooking' } });
     fireEvent.change(within(dialog).getByLabelText('期限または交換日'), { target: { value: '2099-12-31' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '保存する' }));
@@ -1200,7 +1200,7 @@ describe('電力設計ページの導線', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
     openInventoryCategory(/水分の備蓄を表示/);
-    fireEvent.click(screen.getByRole('button', { name: 'カード上の期限切れ飲料水を消費・廃棄' }));
+    fireEvent.click(screen.getByRole('button', { name: /カード上の期限切れ飲料水.*を消費・廃棄/ }));
 
     const dialog = screen.getByRole('dialog', { name: 'カード上の期限切れ飲料水を記録' });
     expect(within(dialog).getByLabelText('理由')).toBeDisabled();
@@ -1229,7 +1229,7 @@ describe('電力設計ページの導線', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
     openInventoryCategory(/食料の備蓄を表示/);
-    fireEvent.click(screen.getByRole('button', { name: '日付境界の保存食を消費・廃棄' }));
+    fireEvent.click(screen.getByRole('button', { name: /日付境界の保存食.*を消費・廃棄/ }));
 
     let dialog = screen.getByRole('dialog', { name: '日付境界の保存食を記録' });
     expect(within(dialog).getByLabelText('理由')).toBeEnabled();
@@ -1256,7 +1256,7 @@ describe('電力設計ページの導線', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
     openInventoryCategory(/食料の備蓄を表示/);
-    fireEvent.click(screen.getAllByRole('button', { name: '共有目標の保存食を消費・廃棄' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /共有目標の保存食.*を消費・廃棄/ })[0]);
     const dialog = screen.getByRole('dialog', { name: '共有目標の保存食を記録' });
     fireEvent.change(within(dialog).getByLabelText(/数量/), { target: { value: 10 } });
     fireEvent.click(within(dialog).getByRole('button', { name: '記録して在庫を減らす' }));
@@ -1279,8 +1279,8 @@ describe('電力設計ページの導線', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     render(<App />);
     openInventoryCategory(/水分の備蓄を表示/);
-    fireEvent.click(screen.getAllByRole('button', { name: '誤登録の商品を編集' })[0]);
-    const dialog = screen.getByRole('dialog', { name: '備蓄品を編集' });
+    fireEvent.click(screen.getAllByRole('button', { name: /誤登録の商品.*を編集/ })[0]);
+    const dialog = screen.getByRole('dialog', { name: /備蓄品.*を編集/ });
     fireEvent.change(within(dialog).getByLabelText('品目名'), { target: { value: '正しい保存食' } });
     fireEvent.change(within(dialog).getByLabelText('カテゴリ'), { target: { value: 'food' } });
     fireEvent.change(within(dialog).getByLabelText(/1単位あたりの食料重量/), { target: { value: 150 } });
@@ -1296,7 +1296,7 @@ describe('電力設計ページの導線', () => {
   it('同じ商品の新しい期限ロットで直した商品情報を既存ロットにも反映する', () => {
     render(<App />);
     openInventoryCategory(/水分の備蓄を表示/);
-    fireEvent.click(screen.getByRole('button', { name: '飲料水 500mlを新しい期限ロットとして補充' }));
+    fireEvent.click(screen.getByRole('button', { name: /飲料水 500ml.*を新しい期限ロットとして補充/ }));
     const dialog = screen.getByRole('dialog', { name: '新しい期限ロットを追加' });
     fireEvent.change(within(dialog).getByLabelText('品目名'), { target: { value: '生活用水 2L' } });
     fireEvent.change(within(dialog).getByLabelText('水の用途'), { target: { value: 'utility' } });

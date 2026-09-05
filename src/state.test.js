@@ -9,7 +9,7 @@ describe('state migration', () => {
     expect(state.onboarding.completed).toBe(true);
     expect(state.inventory[0]).toMatchObject({ id: 'old', name: '水', quantity: 2 });
     expect(state.inventory[0].productId).toBe('legacy:old');
-    expect(state.preparedness).toEqual({ completed: [], loadouts: {}, bagSettings: {}, bagPurchasePlan: [], disasterChecks: {}, taskVerifications: {}, stockpileSkillClaims: [], targetDays: 7, annualBudget: 0, updatedAt: '' });
+    expect(state.preparedness).toEqual({ completed: [], medicineNotNeeded: null, loadouts: {}, bagSettings: {}, bagPurchasePlan: [], disasterChecks: {}, taskVerifications: {}, stockpileSkillClaims: [], targetDays: 7, annualBudget: 0, updatedAt: '' });
     expect(state.inventory[0].packingVolumeMl).toBe(0);
     expect(state.inventory[0].foodWeightG).toBe(0);
     expect(state.inventory[0]).toMatchObject({ waterPurpose: 'needs-review', verificationStatus: 'needs-review', verificationReason: 'ambiguous-water' });
@@ -264,7 +264,7 @@ describe('state migration', () => {
     expect(state.onboarding.completed).toBe(true);
     expect(state.storageRecovery).toMatchObject({ blocked: true, backupStored: true, reason: 'invalid-json' });
     expect(values.get(STORAGE_KEY)).toBe('{broken');
-    expect(state.storageRecovery.backupKey).toMatch(new RegExp(`^${RECOVERY_KEY_PREFIX}-\\d+$`));
+    expect(state.storageRecovery.backupKey).toMatch(new RegExp(`^${RECOVERY_KEY_PREFIX}-recovery-\\d+-`));
     expect(values.get(state.storageRecovery.backupKey)).toBe('{broken');
   });
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import PasskeyGate from './PasskeyGate.jsx';
@@ -15,6 +15,7 @@ vi.mock('@simplewebauthn/browser', () => ({
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -194,5 +195,52 @@ describe('PasskeyGate', () => {
 
     expect(await screen.findByText('個人データ')).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem(offlineSessionKey))).toEqual({ authenticatedUntil });
+  });
+});
+
+
+describe('session lifetime and cross-tab locking', () => {
+  const response = (body) => ({ ok: true, json: async () => body });
+  const key = 'audit-session';
+  it('unmounts private content at the deadline without a network request being required', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ configured: true, authenticated: true, authenticatedUntil: Date.now() + 1000 })));
+    await act(async () => { render(<PasskeyGate enabled offlineSessionKey={key}><div>Private</div></PasskeyGate>); });
+    expect(screen.getByText('Private')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1001); });
+    expect(screen.queryByText('Private')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(key))).toEqual({ locked: true });
+  });
+  it.each(['focus', 'visibilitychange'])('closes after sleeping past expiry on %s', async (eventName) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ configured: true, authenticated: true, authenticatedUntil: Date.now() + 1000 })));
+    await act(async () => { render(<PasskeyGate enabled offlineSessionKey={key}><div>Private</div></PasskeyGate>); });
+    vi.setSystemTime(Date.now() + 2000);
+    await act(async () => { (eventName === 'focus' ? window : document).dispatchEvent(new Event(eventName)); });
+    expect(screen.queryByText('Private')).not.toBeInTheDocument();
+  });
+  it('a delayed status response cannot reopen a tab locked by another tab', async () => {
+    let resolveStatus;
+    const good = { configured: true, authenticated: true, authenticatedUntil: Date.now() + 60000 };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(good)).mockImplementationOnce(() => new Promise((resolve) => { resolveStatus = resolve; })));
+    render(<PasskeyGate enabled offlineSessionKey={key}><div>Private</div></PasskeyGate>);
+    expect(await screen.findByText('Private')).toBeInTheDocument();
+    fireEvent(window, new Event('online'));
+    localStorage.setItem(key, JSON.stringify({ locked: true }));
+    fireEvent(window, new StorageEvent('storage', { key, newValue: JSON.stringify({ locked: true }) }));
+    expect(screen.queryByText('Private')).not.toBeInTheDocument();
+    await act(async () => resolveStatus(response(good)));
+    expect(screen.queryByText('Private')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(key))).toEqual({ locked: true });
+  });
+  it('retains the lock marker when server logout fails and retry returns an old cookie', async () => {
+    localStorage.setItem(key, JSON.stringify({ locked: true }));
+    vi.stubGlobal('fetch', vi.fn((url) => url.endsWith('/logout') ? Promise.reject(new Error('offline')) : Promise.resolve(response({ configured: true, authenticated: true, authenticatedUntil: Date.now() + 60000 }))));
+    render(<PasskeyGate enabled offlineSessionKey={key}><div>Private</div></PasskeyGate>);
+    expect(await screen.findByRole('button', { name: 'パスキーで開く' })).toBeInTheDocument();
+    fireEvent(window, new Event('online'));
+    await act(async () => {});
+    expect(screen.queryByText('Private')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(key))).toEqual({ locked: true });
   });
 });

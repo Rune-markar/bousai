@@ -39,3 +39,27 @@ npm run remote:guard-deploy
 6. Perform browser, Passkey, notification, media-device, PowerShell-only, and LAN-only checks on the designated local host.
 
 Development servers should listen on localhost by default. Use SSH port forwarding, an authenticated tunnel, or a private VPN when remote browser access is required. Do not expose Codex app-server or unauthenticated development ports directly to the internet.
+
+## Audit repair verification (2026-09-05)
+
+The audit fixes use `fix/audit-isolated-20260905` in a separate worktree to
+preserve concurrent personal-account development. The `local` and `demo`
+environments are the verification scope of this branch.
+
+- Development and preview commands bind to `127.0.0.1`; an explicit Vite
+  `--host` override is required for another interface. Node defaults to
+  `127.0.0.1` and accepts an explicit `HOST` override.
+- `PUBLIC_URL` may select a canonical HTTPS origin for access QR codes.
+  Network-interface URLs remain unverified candidates; neither the API nor a
+  QR code proves reachability. Other devices need HTTPS for passkeys.
+- Personal access controls are in Options. Session expiry closes visible data,
+  and locking propagates across tabs. Offline viewing requires an unexpired,
+  unlocked session; export the saved emergency note before an outage.
+- State schema 17 adds food preparation, toilet uses per package, and dated
+  medication applicability. Older food records retain unknown preparation and
+  are not proposed as ready-to-eat food for the primary bag. Existing toilet
+  records default to one use per unit; edit box contents explicitly. Units
+  already registered as 回 or 回分 are never multiplied again.
+- Recovery copies keep at most three verified generations. The live key is
+  never deleted during cleanup. JSON export is still required before import;
+  copy failure stops import before data replacement.

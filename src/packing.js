@@ -1,4 +1,4 @@
-import { isDrinkingCookingWater, isValidLocalDate, localDateKey, portableToiletUses } from './domain.js';
+import { isDrinkingCookingWater, isValidLocalDate, localDateKey, portableToiletItemKind, portableToiletUnitUses, portableToiletUses } from './domain.js';
 
 export const BAG_CAPACITY_PRESETS = {
   'bag-primary': { capacityL: 20, label: '一般的な日常用リュック', source: '20Lクラスの市販リュックを基準' },
@@ -84,7 +84,7 @@ export function packingVolumeForItem(item) {
   }
   const foodWeightG = Math.max(0, Number(item.foodWeightG) || 0);
   if (item.category === 'food' && foodWeightG) return { ml: Math.ceil(Math.max(500, foodWeightG * 1.5)), source: 'content', label: '登録重量から保守的に推定' };
-  if (/(携帯トイレ|便袋|凝固)/.test(text)) return { ml: 80, source: 'backup', label: '内部基準値' };
+  if (portableToiletItemKind(item)) return { ml: 80 * portableToiletUnitUses(item), source: 'backup', label: '内部基準値' };
   if (/(乾電池|単3|単4)/.test(text)) return { ml: 25, source: 'backup', label: '内部基準値' };
   if (/(アルファ米|レトルト|パウチ)/.test(text)) return { ml: 500, source: 'backup', label: '内部基準値' };
   const reference = VOLUME_REFERENCE[item.category] || VOLUME_REFERENCE.comfort;
@@ -152,7 +152,7 @@ export function autoPackInventory(inventory, taskId, capacityL, household = 1, o
     && targets[item.category]
     && item.category !== 'heat'
     && (item.category !== 'water' || (isDrinkingCookingWater(item) && Number(item.volumeMl) > 0 && (taskId !== 'bag-primary' || Number(item.volumeMl) <= 2000)))
-    && (item.category !== 'food' || (Number(item.foodWeightG) > 0 && (taskId !== 'bag-primary' || (Number(item.foodWeightG) <= 1000 && !PRIMARY_BULK_FOOD_PATTERN.test(`${item.name || ''} ${item.packageSize || ''}`)))))
+    && (item.category !== 'food' || (Number(item.foodWeightG) > 0 && (taskId !== 'bag-primary' || (item.foodPreparation === 'ready' && Number(item.foodWeightG) <= 1000 && !PRIMARY_BULK_FOOD_PATTERN.test(`${item.name || ''} ${item.packageSize || ''}`)))))
     && (!item.expiry || (isValidLocalDate(item.expiry) && item.expiry >= today))).map((item) => {
     const volume = packingVolumeForItem(item);
     const score = (4 - Math.min(3, Math.max(1, Number(item.tier) || 2))) * 100 + (BAG_CATEGORY_SCORE[taskId]?.[item.category] || 0);
@@ -163,7 +163,7 @@ export function autoPackInventory(inventory, taskId, capacityL, household = 1, o
   let usedMl = 0;
   for (const candidate of candidates) {
     const category = candidate.item.category;
-    const unitTargetAmount = category === 'water' ? Number(candidate.item.volumeMl) : category === 'food' ? Number(candidate.item.foodWeightG) : 1;
+    const unitTargetAmount = category === 'water' ? Number(candidate.item.volumeMl) : category === 'food' ? Number(candidate.item.foodWeightG) : portableToiletItemKind(candidate.item) ? portableToiletUnitUses(candidate.item) : 1;
     const categoryTarget = category === 'water' ? waterTargetMl : category === 'food' ? foodTargetGrams : targets[category];
     const targetLeft = Math.max(0, categoryTarget - (categoryPacked[category] || 0));
     const spaceLeft = usableCapacityMl - usedMl;
@@ -172,7 +172,7 @@ export function autoPackInventory(inventory, taskId, capacityL, household = 1, o
     const quantity = Math.min(Math.floor(Number(candidate.item.quantity)), quantityForTarget, fit);
     if (quantity <= 0) continue;
     const totalMl = quantity * candidate.volume.ml;
-    selected.push({ id: candidate.item.id, name: candidate.item.name, unit: candidate.item.unit, category, quantity, unitVolumeMl: candidate.volume.ml, totalMl, volumeSource: candidate.volume.source, volumeLabel: candidate.volume.label, slotIds: directSlots(taskId, candidate.item), reason: profile.categoryReasons[category] });
+    selected.push({ id: candidate.item.id, name: candidate.item.name, toiletUsesPerUnit: candidate.item.toiletUsesPerUnit, unit: candidate.item.unit, category, quantity, unitVolumeMl: candidate.volume.ml, totalMl, volumeSource: candidate.volume.source, volumeLabel: candidate.volume.label, slotIds: directSlots(taskId, candidate.item), reason: profile.categoryReasons[category] });
     categoryPacked[category] = (categoryPacked[category] || 0) + quantity * unitTargetAmount;
     usedMl += totalMl;
   }

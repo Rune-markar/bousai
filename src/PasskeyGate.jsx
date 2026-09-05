@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 
@@ -31,7 +31,17 @@ const writeOfflineSession = (key, value) => {
   } catch { /* The online session remains authoritative when storage is unavailable. */ }
 };
 
-export default function PasskeyGate({ children, enabled, offlineSessionKey = 'sonae-passkey-offline-session-v1' }) {
+const PasskeyActionsContext = createContext(null);
+export function PasskeyActions({ onAction = () => {} }) {
+  const actions = useContext(PasskeyActionsContext);
+  if (!actions) return null;
+  return <div className="passkey-controls">
+    <button type="button" className="passkey-manage-button" aria-label="パスキー管理を開く" onClick={() => { onAction(); requestAnimationFrame(actions.manage); }}><KeyRound /><span>パスキー管理</span></button>
+    <button type="button" className="passkey-lock-button" aria-label="個人管理をロック" onClick={() => { onAction(); actions.lock(); }}><LockKeyhole /><span>ロック</span></button>
+  </div>;
+}
+
+export default function PasskeyGate({ children, enabled, controlsInMenu = false, offlineSessionKey = 'sonae-passkey-offline-session-v1' }) {
   const [status, setStatus] = useState(enabled ? null : { authenticated: true });
   const [setupSecret, setSetupSecret] = useState('');
   const [busy, setBusy] = useState(false);
@@ -40,16 +50,19 @@ export default function PasskeyGate({ children, enabled, offlineSessionKey = 'so
   const [notice, setNotice] = useState('');
   const manageButtonRef = useRef(null);
   const closeButtonRef = useRef(null);
+  const generation = useRef(0);
+  const ceremonyBusy = useRef(false);
   const supported = browserSupportsWebAuthn();
 
   const refresh = useCallback(async () => {
+    const requestGeneration = generation.current;
     const storedSession = readOfflineSession(offlineSessionKey);
     try {
       const nextStatus = await fetchJSON('/api/passkey/status');
       if (typeof nextStatus?.configured !== 'boolean' || typeof nextStatus?.authenticated !== 'boolean') throw new Error('invalid_status');
-      if (storedSession?.locked && nextStatus.authenticated) {
-        await fetchJSON('/api/passkey/logout', { method: 'POST' });
-        writeOfflineSession(offlineSessionKey, null);
+      if (requestGeneration !== generation.current) return;
+      if (readOfflineSession(offlineSessionKey)?.locked) {
+        if (nextStatus.authenticated) fetchJSON('/api/passkey/logout', { method: 'POST' }).catch(() => {});
         setStatus({ ...nextStatus, authenticated: false, authenticatedUntil: 0 });
         return;
       }
@@ -59,8 +72,9 @@ export default function PasskeyGate({ children, enabled, offlineSessionKey = 'so
       } else {
         writeOfflineSession(offlineSessionKey, null);
       }
-      setStatus(nextStatus);
+      setStatus({ ...nextStatus, authenticated: nextStatus.authenticated && authenticatedUntil > Date.now() });
     } catch {
+      if (requestGeneration !== generation.current) return;
       const authenticatedUntil = Number(storedSession?.authenticatedUntil) || 0;
       if (!storedSession?.locked && authenticatedUntil > Date.now()) {
         setStatus({ configured: true, authenticated: true, authenticatedUntil, offline: true });
@@ -78,6 +92,36 @@ export default function PasskeyGate({ children, enabled, offlineSessionKey = 'so
     return () => window.removeEventListener('online', reconnect);
   }, [enabled, refresh]);
   useEffect(() => {
+    if (!enabled) return undefined;
+    const close = () => {
+      generation.current += 1;
+      setManagementOpen(false);
+      setStatus((current) => ({ ...current, authenticated: false, authenticatedUntil: 0, offline: false }));
+    };
+    const changed = (event) => {
+      if (event.key !== null && event.key !== offlineSessionKey) return;
+      const session = readOfflineSession(offlineSessionKey);
+      if (!session || session.locked || Number(session.authenticatedUntil) <= Date.now()) close();
+    };
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
+  }, [enabled, offlineSessionKey]);
+  useEffect(() => {
+    if (!enabled || !status?.authenticated) return undefined;
+    const checkExpiry = () => {
+      if (Number(status.authenticatedUntil) > Date.now()) return;
+      generation.current += 1;
+      writeOfflineSession(offlineSessionKey, { locked: true });
+      setManagementOpen(false);
+      setStatus((current) => ({ ...current, authenticated: false, authenticatedUntil: 0, offline: false }));
+      fetchJSON('/api/passkey/logout', { method: 'POST' }).catch(() => {});
+    };
+    const timer = window.setTimeout(checkExpiry, Math.max(0, Number(status.authenticatedUntil) - Date.now()));
+    window.addEventListener('focus', checkExpiry);
+    document.addEventListener('visibilitychange', checkExpiry);
+    return () => { window.clearTimeout(timer); window.removeEventListener('focus', checkExpiry); document.removeEventListener('visibilitychange', checkExpiry); };
+  }, [enabled, offlineSessionKey, status?.authenticated, status?.authenticatedUntil]);
+  useEffect(() => {
     if (!notice) return undefined;
     const timeout = window.setTimeout(() => setNotice(''), 5000);
     return () => window.clearTimeout(timeout);
@@ -86,9 +130,15 @@ export default function PasskeyGate({ children, enabled, offlineSessionKey = 'so
     if (!managementOpen) return undefined;
     closeButtonRef.current?.focus();
     const closeOnEscape = (event) => {
+      if (event.key === 'Tab') {
+        const nodes = [...closeButtonRef.current.closest('[role=dialog]').querySelectorAll('button:not(:disabled), input:not(:disabled), [href]')];
+        const first = nodes[0]; const last = nodes.at(-1);
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }
       if (event.key === 'Escape') {
         setManagementOpen(false);
-        window.requestAnimationFrame(() => manageButtonRef.current?.focus());
+        window.requestAnimationFrame(() => (manageButtonRef.current || document.querySelector('[aria-label="オプションを開く"]'))?.focus());
       }
     };
     window.addEventListener('keydown', closeOnEscape);
@@ -96,40 +146,53 @@ export default function PasskeyGate({ children, enabled, offlineSessionKey = 'so
   }, [managementOpen]);
 
   const register = async ({ recovery = false, backup = false } = {}) => {
+    if (ceremonyBusy.current) return;
+    ceremonyBusy.current = true;
+    const ceremonyGeneration = ++generation.current;
     setBusy(true); setError('');
     try {
       const wasConfigured = Boolean(status?.configured);
       const optionsJSON = await fetchJSON('/api/passkey/register/options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ setupSecret, recovery }) });
+      if (ceremonyGeneration !== generation.current) return;
       const response = await startRegistration({ optionsJSON });
+      if (ceremonyGeneration !== generation.current) return;
       await fetchJSON('/api/passkey/register/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(response) });
+      if (ceremonyGeneration !== generation.current) { fetchJSON('/api/passkey/logout', { method: 'POST' }).catch(() => {}); return; }
       setSetupSecret('');
       setNotice(recovery ? '新しいパスキーを登録して復旧しました。' : (backup || wasConfigured) ? '予備のパスキーを追加しました。' : 'パスキーを登録しました。続けて初期設定を完了してください。');
-      writeOfflineSession(offlineSessionKey, null);
+      writeOfflineSession(offlineSessionKey, { authenticatedUntil: 0 });
       await refresh();
     } catch (caught) {
       setError(messageFor(caught));
       if (caught?.code === 'registration_state_changed' || caught?.code === 'authentication_required') await refresh();
-    } finally { setBusy(false); }
+    } finally { ceremonyBusy.current = false; setBusy(false); }
   };
   const authenticate = async () => {
+    if (ceremonyBusy.current) return;
+    ceremonyBusy.current = true;
+    const ceremonyGeneration = ++generation.current;
     setBusy(true); setError('');
     try {
       const optionsJSON = await fetchJSON('/api/passkey/authenticate/options', { method: 'POST' });
+      if (ceremonyGeneration !== generation.current) return;
       const response = await startAuthentication({ optionsJSON });
+      if (ceremonyGeneration !== generation.current) return;
       await fetchJSON('/api/passkey/authenticate/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(response) });
-      writeOfflineSession(offlineSessionKey, null);
+      if (ceremonyGeneration !== generation.current) { fetchJSON('/api/passkey/logout', { method: 'POST' }).catch(() => {}); return; }
+      writeOfflineSession(offlineSessionKey, { authenticatedUntil: 0 });
       await refresh();
-    } catch (caught) { setError(messageFor(caught)); } finally { setBusy(false); }
+    } catch (caught) { setError(messageFor(caught)); } finally { ceremonyBusy.current = false; setBusy(false); }
   };
   const retry = async () => {
     setBusy(true); setError('');
-    try { await refresh(); } finally { setBusy(false); }
+    try { await refresh(); } finally { ceremonyBusy.current = false; setBusy(false); }
   };
   const closeManagement = () => {
     setManagementOpen(false); setError('');
-    window.requestAnimationFrame(() => manageButtonRef.current?.focus());
+    window.requestAnimationFrame(() => (manageButtonRef.current || document.querySelector('[aria-label="オプションを開く"]'))?.focus());
   };
   const lock = () => {
+    generation.current += 1;
     setManagementOpen(false); setNotice(''); setError('');
     writeOfflineSession(offlineSessionKey, { locked: true });
     setStatus((current) => ({ ...current, authenticated: false, authenticatedUntil: 0, offline: false }));
@@ -138,11 +201,11 @@ export default function PasskeyGate({ children, enabled, offlineSessionKey = 'so
 
   if (!enabled) return children;
   if (!status) return <main className="passkey-screen"><section className="passkey-card"><span className="passkey-mark"><ShieldCheck /></span><h1>個人データを確認しています</h1><p>そなえメモの管理領域を準備しています。</p></section></main>;
-  if (status.authenticated) return <>
-    <div className="passkey-controls" inert={managementOpen} aria-hidden={managementOpen ? 'true' : undefined}>
+  if (status.authenticated) return <PasskeyActionsContext.Provider value={{ manage: () => { setError(''); setManagementOpen(true); }, lock }}>
+    {!controlsInMenu && <div className="passkey-controls" inert={managementOpen} aria-hidden={managementOpen ? 'true' : undefined}>
       <button ref={manageButtonRef} className="passkey-manage-button" type="button" onClick={() => { setError(''); setManagementOpen(true); }} aria-label="パスキー管理を開く"><KeyRound /><span>パスキー</span></button>
       <button className="passkey-lock-button" type="button" onClick={lock} aria-label="個人管理をロック"><LockKeyhole /><span>ロック</span></button>
-    </div>
+    </div>}
     {notice && <p className="passkey-notice" role="status">{notice}</p>}
     {managementOpen && <div className="passkey-management-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeManagement(); }}>
       <section className="passkey-management-dialog" role="dialog" aria-modal="true" aria-labelledby="passkey-management-title">
@@ -157,7 +220,7 @@ export default function PasskeyGate({ children, enabled, offlineSessionKey = 'so
       </section>
     </div>}
     <div className="passkey-protected-content" inert={managementOpen} aria-hidden={managementOpen ? 'true' : undefined}>{children}</div>
-  </>;
+  </PasskeyActionsContext.Provider>;
 
   return <main className="passkey-screen"><section className="passkey-card" aria-labelledby="passkey-title">
     <span className="passkey-mark"><KeyRound /></span>

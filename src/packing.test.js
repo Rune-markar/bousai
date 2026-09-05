@@ -18,7 +18,7 @@ describe('inventory auto packing', () => {
   it('selects owned high-priority stock without exceeding usable capacity', () => {
     const inventory = [
       { id: 'water', name: '飲料水 500ml', category: 'water', waterPurpose: 'drinking-cooking', tier: 1, unit: '本', quantity: 10, volumeMl: 500 },
-      { id: 'rice', name: 'アルファ米', category: 'food', tier: 1, unit: '食', quantity: 10, foodWeightG: 150 },
+      { id: 'rice', name: 'そのまま食べられる保存ごはん', category: 'food', foodPreparation: 'ready', tier: 1, unit: '食', quantity: 10, foodWeightG: 150 },
       { id: 'gas', name: 'カセットボンベ', category: 'heat', tier: 1, unit: '本', quantity: 3 },
       { id: 'toilet', name: '携帯トイレ', category: 'hygiene', tier: 1, unit: '回', quantity: 20 },
     ];

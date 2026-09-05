@@ -77,8 +77,10 @@ export function loadoutStatus(state, taskId) {
   const loadout = getLoadout(taskId);
   const packed = new Set(state.preparedness?.loadouts?.[taskId] || []);
   const required = requiredLoadoutItemIds(loadout);
-  const done = required.filter((id) => packed.has(id)).length;
-  return { packed, done, total: required.length, ready: Boolean(loadout && required.length && done === required.length) };
+  const confirmation = state.preparedness?.medicineNotNeeded;
+  const exempt = new Set(taskId === 'bag-primary' && confirmation?.reason === 'no-regular-medication' && confirmation.household === state.household && Number.isFinite(Date.parse(confirmation.checkedAt)) ? ['medicine'] : []);
+  const done = required.filter((id) => packed.has(id) || exempt.has(id)).length;
+  return { packed, exempt, done, total: required.length, ready: Boolean(loadout && required.length && done === required.length) };
 }
 
 export function updateLoadout(state, taskId, packedIds) {
@@ -89,7 +91,7 @@ export function updateLoadout(state, taskId, packedIds) {
   const preparedness = state.preparedness || {};
   const completed = new Set(preparedness.completed || []);
   const required = requiredLoadoutItemIds(loadout);
-  if (!required.every((id) => packed.includes(id))) completed.delete(taskId);
+  if (!required.every((id) => packed.includes(id) || loadoutStatus(state, taskId).exempt.has(id))) completed.delete(taskId);
   return {
     ...state,
     preparedness: {
@@ -139,4 +141,14 @@ export function updateBagPurchaseItem(state, taskId, itemId, changes = {}) {
     ...state,
     preparedness: { ...state.preparedness, bagPurchasePlan: nextPlan, updatedAt: new Date().toISOString() },
   };
+}
+
+export function updateMedicineApplicability(state, notNeeded) {
+  const preparedness = state.preparedness || {};
+  const next = { ...state, preparedness: { ...preparedness,
+    medicineNotNeeded: notNeeded ? { reason: 'no-regular-medication', household: state.household, checkedAt: new Date().toISOString() } : null,
+    loadouts: { ...preparedness.loadouts, 'bag-primary': (preparedness.loadouts?.['bag-primary'] || []).filter((id) => id !== 'medicine') },
+    completed: (preparedness.completed || []).filter((id) => id !== 'bag-primary'),
+  } };
+  return next;
 }

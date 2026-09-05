@@ -188,9 +188,9 @@ describe('transactionInsights', () => {
       { type: 'consume', name: '古い品', quantityDelta: -9, at: '2026-05-01T00:00:00Z' },
       { type: 'consume', name: '未来の品', quantityDelta: -20, at: '2026-09-01T00:00:00Z' },
     ], new Date('2026-08-14T12:00:00Z'));
-    expect(insights.consumed30Days).toBe(3);
+    expect(insights.consumed30Days).toBe(2);
     expect(insights.discarded30Days).toBe(1);
-    expect(insights.topConsumed).toEqual({ name: '水', quantity: 2 });
+    expect(insights.topConsumed).toEqual({ name: '水', entries: 1 });
   });
 });
 
