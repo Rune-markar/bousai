@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { getAccessInfo } from './accessInfo.mjs';
 
 describe('getAccessInfo', () => {
-  it('localhost access prefers a LAN URL for a scannable QR code', () => {
+  it('keeps the accessed URL primary rather than assuming a network interface is reachable', () => {
     const result = getAccessInfo({ headers: { host: 'localhost:4195' } }, { interfaces: { WiFi: [{ family: 'IPv4', internal: false, address: '192.168.1.20' }] }, publicUrl: '' });
-    expect(result.primary).toBe('http://192.168.1.20:4195');
+    expect(result.primary).toBe('http://localhost:4195');
     expect(result.urls).toContain('http://localhost:4195');
   });
 

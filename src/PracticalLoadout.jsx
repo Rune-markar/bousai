@@ -8,7 +8,7 @@ import BagInventoryGrid from './BagInventoryGrid.jsx';
 const itemSymbol = (category) => category === 'water' ? '💧' : category === 'food' ? '🍚' : category === 'hygiene' ? '🧼' : category === 'light' ? '🔋' : '📦';
 const autoModeLabels = { inventory: '備蓄から自動選定', ideal: '理想構成', custom: '自分で選ぶ' };
 
-export default function PracticalLoadout({ taskId, state, onChange, onBagSettings, onAddPurchase, onComplete, onClose, today }) {
+export default function PracticalLoadout({ taskId, state, onChange, onMedicineApplicability, onBagSettings, onAddPurchase, onComplete, onClose, today }) {
   const loadout = state && taskId ? getLoadout(taskId) : null;
   const status = loadoutStatus(state, taskId);
   const completed = status.ready && Boolean(state.preparedness?.completed?.includes(taskId));
@@ -128,14 +128,14 @@ export default function PracticalLoadout({ taskId, state, onChange, onBagSetting
   const suggestedSlots = new Set(packing?.matchedSlotIds || []);
   const coveredInventorySlots = new Set(inventoryCoverage?.matchedSlotIds || []);
   const desiredIdealItems = autoMode === 'ideal'
-    ? loadout.items
+    ? loadout.items.filter((item) => !status.exempt.has(item.id))
     : autoMode === 'custom'
-      ? loadout.items.filter((item) => customIdealIds.includes(item.id))
+      ? loadout.items.filter((item) => customIdealIds.includes(item.id) && !status.exempt.has(item.id))
       : [];
   const purchaseKeys = new Set((state.preparedness?.bagPurchasePlan || []).map((entry) => `${entry.taskId}:${entry.itemId}`));
   const isIdealAvailable = (item) => coveredInventorySlots.has(item.id) || status.packed.has(item.id);
   const missingRequired = autoMode === 'inventory'
-    ? loadout.items.filter((item) => item.required && !status.packed.has(item.id) && !suggestedSlots.has(item.id))
+    ? loadout.items.filter((item) => item.required && !status.exempt.has(item.id) && !status.packed.has(item.id) && !suggestedSlots.has(item.id))
     : [];
   const proposedById = new Map((packing?.items || []).map((item) => [item.id, item]));
   const owned = (state.inventory || []).filter((item) => Number(item.quantity) > 0 && item.category !== 'heat');
@@ -194,9 +194,10 @@ export default function PracticalLoadout({ taskId, state, onChange, onBagSetting
 
         <section id="bag-checklist-panel" className="ideal-loadout-panel" tabIndex="-1">
           <header><div><span>{settings ? '現物確認' : 'PHYSICAL CHECK'}</span><h3>実際に入れた物を確認</h3></div>{loadout.referenceBudget && <div className="loadout-budget"><small>参考予算（アプリ内概算）</small><b>{loadout.referenceBudget.range}</b><span>{loadout.referenceBudget.note}</span></div>}</header>
+          {taskId === 'bag-primary' && onMedicineApplicability && <label className="medicine-applicability"><input type="checkbox" checked={status.exempt.has('medicine')} onChange={(event) => onMedicineApplicability(event.target.checked)} /><span>常用薬を使う家族はいないことを確認{status.exempt.has('medicine') && <small>確認日：{state.preparedness.medicineNotNeeded.checkedAt.slice(0, 10)} ・必要になったらチェックを外してください</small>}</span></label>}
           <div className="loadout-workbench">
-            <div className="loadout-case" role="group" aria-label={`${loadout.title}の装備品`}>{loadout.items.map((item) => { const packed = status.packed.has(item.id); return <button type="button" key={item.id} className={`loadout-item ${packed ? 'packed' : ''} ${selected?.id === item.id ? 'selected' : ''}`} onClick={() => setSelectedId(selected?.id === item.id ? '' : item.id)} aria-label={`${item.name}の詳細を表示`} aria-expanded={selected?.id === item.id}><span className="item-symbol" aria-hidden="true">{item.symbol}</span><span className="item-check">{packed && <Check />}</span><span className="item-label"><b>{item.name}</b><small>{packed ? '収納確認済み' : item.required ? '必須・未確認' : '参考・未確認'}</small></span></button>; })}</div>
-            {selected ? <aside className="loadout-inspector" aria-live="polite"><span className="inspector-label">{settings ? '項目の確認' : 'TAP INSPECTION'}</span><div className="inspector-symbol" aria-hidden="true">{selected.symbol}</div><h3>{selected.name}</h3><span className={`inspector-state ${status.packed.has(selected.id) ? 'packed' : ''}`}>{status.packed.has(selected.id) ? '✓ 確認済み' : selected.required ? '必須・未確認' : '参考・未確認'}</span><p>{selected.detail}</p>{selected.referenceVolume && <small className="item-volume-reference">容量目安 {selected.referenceVolume}</small>}<button type="button" onClick={() => toggle(selected.id)}>{status.packed.has(selected.id) ? 'バッグから外す' : '実物を確認して収納'}</button></aside> : <aside className="loadout-inspector empty-inspector"><PackageCheck /><h3>アイコンをタップ</h3><p>品名・役割・容量目安をここに表示します。収納確認は詳細を開いて行います。</p></aside>}
+            <div className="loadout-case" role="group" aria-label={`${loadout.title}の装備品`}>{loadout.items.map((item) => { const packed = status.packed.has(item.id); return <button type="button" key={item.id} className={`loadout-item ${packed ? 'packed' : ''} ${selected?.id === item.id ? 'selected' : ''}`} onClick={() => setSelectedId(selected?.id === item.id ? '' : item.id)} aria-label={`${item.name}の詳細を表示`} aria-expanded={selected?.id === item.id}><span className="item-symbol" aria-hidden="true">{item.symbol}</span><span className="item-check">{packed && <Check />}</span><span className="item-label"><b>{item.name}</b><small>{status.exempt.has(item.id) ? '該当なし確認済み' : packed ? '収納確認済み' : item.required ? '必須・未確認' : '参考・未確認'}</small></span></button>; })}</div>
+            {selected ? <aside className="loadout-inspector" aria-live="polite"><span className="inspector-label">{settings ? '項目の確認' : 'TAP INSPECTION'}</span><div className="inspector-symbol" aria-hidden="true">{selected.symbol}</div><h3>{selected.name}</h3><span className={`inspector-state ${status.packed.has(selected.id) ? 'packed' : ''}`}>{status.exempt.has(selected.id) ? '該当なし確認済み' : status.packed.has(selected.id) ? '✓ 確認済み' : selected.required ? '必須・未確認' : '参考・未確認'}</span><p>{selected.detail}</p>{selected.referenceVolume && <small className="item-volume-reference">容量目安 {selected.referenceVolume}</small>}<button type="button" disabled={status.exempt.has(selected.id)} onClick={() => toggle(selected.id)}>{status.exempt.has(selected.id) ? '該当なしとして確認済み' : status.packed.has(selected.id) ? 'バッグから外す' : '実物を確認して収納'}</button></aside> : <aside className="loadout-inspector empty-inspector"><PackageCheck /><h3>アイコンをタップ</h3><p>品名・役割・容量目安をここに表示します。収納確認は詳細を開いて行います。</p></aside>}
           </div>
           {loadout.referenceBudget && <p className="loadout-source-note">構成根拠：<a href="https://www.bousai.go.jp/kyoiku/hokenkyousai/check.html" target="_blank" rel="noreferrer">内閣府 防災の手引き</a>・<a href="https://www.jrc.or.jp/chapter/hokkaido/apeal/2020/0930_002645.html" target="_blank" rel="noreferrer">日本赤十字社 持出品の重さ</a>。価格は販売価格の変動があるため公式平均ではありません。</p>}
         </section>

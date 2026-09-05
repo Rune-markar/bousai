@@ -128,5 +128,5 @@ if (isMain) {
     process.exit(1);
   }
   const appApiEnabled = process.env.APP_API_ENABLED !== 'false';
-  createAppServer({ root: defaultRoot, appApiEnabled }).listen(defaultPort, '0.0.0.0', () => console.log(`そなえメモ (${process.env.APP_ENVIRONMENT || 'local'}): http://localhost:${defaultPort}`));
+  createAppServer({ root: defaultRoot, appApiEnabled }).listen(defaultPort, process.env.HOST || '127.0.0.1', () => console.log(`そなえメモ (${process.env.APP_ENVIRONMENT || 'local'}): http://localhost:${defaultPort}`));
 }

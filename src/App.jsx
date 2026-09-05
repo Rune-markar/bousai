@@ -9,13 +9,15 @@ import {
 import { CATEGORY_META, consumeByRotation, FIRST_GOAL_CATEGORY_PRIORITY, FOOD_GRAMS_PER_PERSON_DAY, inventorySummary, isValidLocalDate, localDateKey, MAX_STOCKPILE_TARGET_DAYS, normalizeStockpileTargetDays, portableToiletItemKind, redistributeProductTargets, stockpileBudgetProjection, stockpileUnitNeeds, transactionInsights, uid, WATER_ML_PER_PERSON_DAY } from './domain.js';
 import BarcodeScanner from './BarcodeScanner.jsx';
 import PowerEcosystem from './PowerEcosystem.jsx';
+import { showDeviceNotification } from './notifications.js';
+import { PasskeyActions } from './PasskeyGate.jsx';
 import PracticalLoadout from './PracticalLoadout.jsx';
 import BagInventoryGrid from './BagInventoryGrid.jsx';
 import DisasterPreparedness from './DisasterPreparedness.jsx';
 import StockpileSkillTree from './StockpileSkillTree.jsx';
-import { createTransaction, loadState, normalizeInventoryItem, parseStateData, RECOVERY_KEY_PREFIX, STORAGE_KEY } from './state.js';
+import { createTransaction, loadState, normalizeInventoryItem, parseStateData, storeRecoveryBackup, STORAGE_KEY } from './state.js';
 import { defensePower, essentialPreparednessGates, preparednessProgress, togglePreparednessTask } from './preparedness.js';
-import { addBagPurchaseItem, completeLoadout, getLoadout, loadoutStatus, updateBagPurchaseItem, updateLoadout } from './loadouts.js';
+import { addBagPurchaseItem, completeLoadout, getLoadout, loadoutStatus, updateBagPurchaseItem, updateMedicineApplicability, updateLoadout } from './loadouts.js';
 import { autoPackInventory, bagSettings, updateBagSettings } from './packing.js';
 import { buildCharacterAdvice, CHARACTERS, CONVERSATION_CHOICES, getCharacter, respondToCharacter } from './characters.js';
 import { DISASTER_SCENARIOS, generateEmergencyPlan, simulateDisaster } from './emergency.js';
@@ -56,11 +58,12 @@ const readStoredStateRaw = () => {
   }
 };
 
-const emptyForm = { name: '', category: 'food', waterPurpose: '', tier: 1, unit: '個', quantity: 1, target: 3, price: 0, expiry: '', expiryMode: 'unknown', note: '', barcode: '', brand: '', packageSize: '', volumeMl: 0, foodWeightG: 0, packingVolumeMl: 0, imageUrl: '', source: '', sourceUrl: '', rotationEnabled: true, rotationLeadDays: 30, replenishmentPriority: 'high', replenishBy: '', purchaseFrom: '' };
+const lotLabel = (item) => `${item.name}（期限：${item.expiry || (item.expiryMode === 'no-date-confirmed' ? '表示なし確認済み' : '未登録')}・場所：${item.location || '未登録'}・ロット ${item.id}）`;
+const emptyForm = { name: '', category: 'food', waterPurpose: '', tier: 1, unit: '個', quantity: 1, target: 3, price: 0, expiry: '', expiryMode: 'unknown', note: '', barcode: '', brand: '', packageSize: '', volumeMl: 0, foodWeightG: 0, foodPreparation: 'unknown', toiletUsesPerUnit: 1, packingVolumeMl: 0, imageUrl: '', source: '', sourceUrl: '', rotationEnabled: true, rotationLeadDays: 30, replenishmentPriority: 'high', replenishBy: '', purchaseFrom: '' };
 const essentialGateTaskTargets = { home: 'furniture', risk: 'hazard-map', medicine: 'medicine', food: 'food-fit', light: 'light-fire' };
 const sharedProductFieldKeys = [
   'name', 'category', 'waterPurpose', 'tier', 'unit', 'brand', 'packageSize',
-  'volumeMl', 'foodWeightG', 'packingVolumeMl', 'imageUrl', 'source', 'sourceUrl', 'barcode',
+  'volumeMl', 'foodWeightG', 'foodPreparation', 'toiletUsesPerUnit', 'packingVolumeMl', 'imageUrl', 'source', 'sourceUrl', 'barcode',
 ];
 const sharedProductFields = (item) => Object.fromEntries(sharedProductFieldKeys
   .filter((key) => item[key] !== undefined)
@@ -97,8 +100,17 @@ function Brand() {
   return <div className="brand"><span className="brand-mark"><ShieldCheck size={22} /></span><span className="brand-copy"><span className="brand-name"><b>そなえメモ</b><em className={`environment-badge environment-${APP_ENVIRONMENT.id}`} title={`${APP_ENVIRONMENT.description}です。ほかの環境の保存データとは分離されています。`}>{APP_ENVIRONMENT.label}</em></span><small>暮らしに、ちいさな安心を。</small></span></div>;
 }
 
-function App() {
-  const [state, setState] = useState(loadState);
+function App({ initialState, onStateChange } = {}) {
+  const [state, setState] = useState(() => initialState || loadState());
+  const [emergencyDraft, setEmergencyDraft] = useState(null);
+  useEffect(() => setEmergencyDraft(null), [state.contact]);
+  const draftDirty = emergencyDraft && JSON.stringify(emergencyDraft) !== JSON.stringify(state.contact);
+  useEffect(() => {
+    if (!draftDirty) return undefined;
+    const warn = (event) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [draftDirty]);
   const [page, setPageState] = useState(pageFromLocation);
   const [pageTarget, setPageTarget] = useState(pageTargetFromLocation);
   const [modal, setModal] = useState(null);
@@ -134,6 +146,7 @@ function App() {
     setNotificationsOpen(false);
     setShareOpen(false);
     setOptionsOpen(false);
+    setEmergencyDraft(null);
     setStateViewRevision((revision) => revision + 1);
   }, []);
 
@@ -150,6 +163,7 @@ function App() {
 
   useEffect(() => {
     if (state.storageRecovery?.blocked || storageSyncConflict) return;
+    if (onStateChange) { onStateChange(state); return; }
     try {
       const currentRaw = localStorage.getItem(STORAGE_KEY);
       if (currentRaw !== lastPersistedRawRef.current) {
@@ -165,8 +179,9 @@ function App() {
     } catch {
       setStorageWriteError(true);
     }
-  }, [state, storageSyncConflict]);
+  }, [state, storageSyncConflict, onStateChange]);
   useEffect(() => {
+    if (onStateChange) return undefined;
     const handleStoredStateChange = (event) => {
       // localStorage.clear() emits a storage event with key === null. Treat it
       // as a conflicting deletion so this tab does not silently lose data.
@@ -288,7 +303,7 @@ function App() {
     const hours = last ? (Date.now() - last) / 3600000 : 0;
     if (hours >= 12 && summary.notificationCount && 'Notification' in window && Notification.permission === 'granted') {
       const advice = buildCharacterAdvice(state, summary);
-      new Notification(`${getCharacter(state.selectedCharacter).name}からのお知らせ`, { body: advice.text, icon: `${import.meta.env.BASE_URL}favicon.svg` });
+      showDeviceNotification(`${getCharacter(state.selectedCharacter).name}からのお知らせ`, { body: advice.text, icon: `${import.meta.env.BASE_URL}favicon.svg` });
     }
     setState((old) => ({ ...old, lastVisitAt: new Date().toISOString() }));
   }, []);
@@ -454,7 +469,7 @@ function App() {
         {page === 'rolling' && <RollingStock state={state} summary={summary} transactions={state.transactions} updateInventory={updateInventory} onBack={() => setPage('inventory')} today={currentDay} />}
         {page === 'roadmap' && <PreparednessRoadmap state={state} summary={summary} setState={setState} setPage={setPage} setToast={setToast} targetTaskId={pageTarget} today={currentDay} />}
         {page === 'disasters' && <DisasterPreparedness state={state} setState={setState} setToast={setToast} />}
-        {page === 'plan' && <EmergencyPlan state={state} summary={summary} setState={setState} setToast={setToast} />}
+        {page === 'plan' && <EmergencyPlan draft={emergencyDraft || state.contact} setDraft={setEmergencyDraft} state={state} summary={summary} setState={setState} setToast={setToast} />}
         {page === 'learn' && <Learn completed={state.completedTips} setState={setState} />}
         {page === 'power' && <PowerEcosystem plan={state.powerPlan} onChange={(powerPlan) => setState((old) => ({ ...old, powerPlan }))} onBack={() => setPage('home')} />}
       </main>
@@ -615,7 +630,7 @@ function OptionsPanel({ state, setState, onClose, setToast }) {
     setToast('家族人数を更新しました');
     onClose();
   };
-  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="modal compact-modal options-panel" role="dialog" aria-modal="true" aria-labelledby="options-title"><div className="modal-title"><div><span className="kicker">OPTIONS</span><h2 id="options-title">オプション</h2></div><button type="button" aria-label="オプションを閉じる" onClick={onClose}><X /></button></div><div className="option-household"><div><Users /><span><b>家族人数</b><small>備蓄日数の計算に使用します</small></span></div><div className="setup-stepper"><button data-dialog-autofocus type="button" aria-label="家族人数を1人減らす" disabled={household <= 1} onClick={() => setHousehold((value) => Math.max(1, value - 1))}><Minus /></button><b>{household}<small>人</small></b><button type="button" aria-label="家族人数を1人増やす" disabled={household >= 12} onClick={() => setHousehold((value) => Math.min(12, value + 1))}><Plus /></button></div></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>キャンセル</button><button type="button" className="primary-button" onClick={save}><Check />保存する</button></div></section></div>;
+  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="modal compact-modal options-panel" role="dialog" aria-modal="true" aria-labelledby="options-title"><div className="modal-title"><div><span className="kicker">OPTIONS</span><h2 id="options-title">オプション</h2></div><button type="button" aria-label="オプションを閉じる" onClick={onClose}><X /></button></div><PasskeyActions onAction={onClose} /><div className="option-household"><div><Users /><span><b>家族人数</b><small>備蓄日数の計算に使用します</small></span></div><div className="setup-stepper"><button data-dialog-autofocus type="button" aria-label="家族人数を1人減らす" disabled={household <= 1} onClick={() => setHousehold((value) => Math.max(1, value - 1))}><Minus /></button><b>{household}<small>人</small></b><button type="button" aria-label="家族人数を1人増やす" disabled={household >= 12} onClick={() => setHousehold((value) => Math.min(12, value + 1))}><Plus /></button></div></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>キャンセル</button><button type="button" className="primary-button" onClick={save}><Check />保存する</button></div></section></div>;
 }
 
 function SceneHouseGraphic() {
@@ -958,7 +973,7 @@ function EvacuationBags({ state, setState, setToast, setPage, today }) {
     </div>
 
     <p className="bag-safety-note"><ShieldCheck />自動選定は収納計画です。実際にバッグへ入れた後、画面内の「現物確認」で一つずつ確認してください。</p>
-    {activeLoadout && <PracticalLoadout taskId={activeLoadout} state={state} onChange={(packed) => setState((old) => updateLoadout(old, activeLoadout, packed))} onBagSettings={(settings) => setState((old) => updateBagSettings(old, activeLoadout, settings))} onAddPurchase={(itemId) => { setState((old) => addBagPurchaseItem(old, activeLoadout, itemId)); setToast('不足品を防災予算計画へ追加しました'); }} onComplete={finishLoadout} onClose={() => setActiveLoadout(null)} today={today} />}
+    {activeLoadout && <PracticalLoadout onMedicineApplicability={(notNeeded) => setState((old) => updateMedicineApplicability(old, notNeeded))} taskId={activeLoadout} state={state} onChange={(packed) => setState((old) => updateLoadout(old, activeLoadout, packed))} onBagSettings={(settings) => setState((old) => updateBagSettings(old, activeLoadout, settings))} onAddPurchase={(itemId) => { setState((old) => addBagPurchaseItem(old, activeLoadout, itemId)); setToast('不足品を防災予算計画へ追加しました'); }} onComplete={finishLoadout} onClose={() => setActiveLoadout(null)} today={today} />}
   </section>;
 }
 
@@ -1082,7 +1097,7 @@ function PreparednessRoadmap({ state, summary, setState, setPage, setToast, targ
         <section className="achievement-section"><div className="section-heading compact"><div><span className="kicker">ACHIEVEMENTS</span><h2>獲得した防災章</h2></div><Trophy /></div><div className="achievement-row">{progress.stages.map((stage) => <div className={`achievement ${stage.gateClear ? 'earned' : ''}`} key={stage.id}><span><StageIcon name={stage.icon} /></span><b>{stage.title}</b><small>{stage.gateClear ? '獲得済み' : '未獲得'}</small></div>)}</div></section>
       </div>
     </details>
-    {activeLoadout && <PracticalLoadout taskId={activeLoadout} state={state} onChange={(packed) => setState((old) => updateLoadout(old, activeLoadout, packed))} onBagSettings={(settings) => setState((old) => updateBagSettings(old, activeLoadout, settings))} onComplete={finishLoadout} onClose={() => setActiveLoadout(null)} today={today} />}
+    {activeLoadout && <PracticalLoadout onMedicineApplicability={(notNeeded) => setState((old) => updateMedicineApplicability(old, notNeeded))} taskId={activeLoadout} state={state} onChange={(packed) => setState((old) => updateLoadout(old, activeLoadout, packed))} onBagSettings={(settings) => setState((old) => updateBagSettings(old, activeLoadout, settings))} onComplete={finishLoadout} onClose={() => setActiveLoadout(null)} today={today} />}
   </section>;
 }
 
@@ -1175,7 +1190,6 @@ function Inventory({ categoryKey = null, state, summary, transactions, setModal,
   const [importArmed, setImportArmed] = useState(false);
   const importSnapshotRef = useRef('');
   const importRef = useRef(null);
-  const insights = useMemo(() => transactionInsights(transactions), [transactions]);
   const budgetProjection = useMemo(() => stockpileBudgetProjection(state.inventory, state.household, state.preparedness?.targetDays || 7, state.preparedness?.annualBudget || 0, today), [state.inventory, state.household, state.preparedness?.targetDays, state.preparedness?.annualBudget, today]);
   const budgetDuration = !budgetProjection.costComplete
     ? '単価の確認待ち'
@@ -1246,7 +1260,7 @@ function Inventory({ categoryKey = null, state, summary, transactions, setModal,
   };
   const remove = (id) => {
     const item = summary.rows.find((entry) => entry.id === id);
-    if (!window.confirm('この期限ロットを削除しますか？履歴には削除記録が残ります。')) return;
+    if (!window.confirm(`${lotLabel(item)}を削除しますか？履歴には削除記録が残ります。`)) return;
     const productTarget = rawRows().filter((entry) => entry.productId === item.productId).reduce((sum, entry) => sum + Math.max(0, Number(entry.target) || 0), 0);
     const remaining = rawRows().filter((entry) => entry.id !== id);
     const inventory = remaining.some((entry) => entry.productId === item.productId)
@@ -1312,9 +1326,7 @@ function Inventory({ categoryKey = null, state, summary, transactions, setModal,
         // The visible in-memory state may be newer than localStorage after a
         // quota or permission failure. Back up exactly what will be replaced.
         const currentRaw = confirmedSnapshot;
-        const backupKey = `${RECOVERY_KEY_PREFIX}-before-import-${Date.now()}`;
-        localStorage.setItem(backupKey, currentRaw);
-        if (localStorage.getItem(backupKey) !== currentRaw) throw new Error('backup-failed');
+        storeRecoveryBackup(localStorage, currentRaw, 'before-import');
       } catch {
         setToast('現在のデータを保護できなかったため、復元を中止しました');
         return;
@@ -1387,6 +1399,7 @@ function Inventory({ categoryKey = null, state, summary, transactions, setModal,
       <Route aria-hidden="true" />
       {(skillClaimableCount > 0 || skillReviewCount > 0) && <span className="stockpile-skill-launcher-alert" aria-hidden="true">!</span>}
     </button>
+    <InventoryHistory transactions={transactions} />
     {calculationOpen && <StockpileCalculationDialog summary={summary} items={state.inventory} household={state.household} targetDays={state.preparedness?.targetDays || 7} onClose={() => setCalculationOpen(false)} onAction={() => { setPage('inventory-category', { target: summary.foodItemsMissingWeight ? 'food' : 'water' }); setCalculationOpen(false); }} today={today} />}
     {budgetOpen && <BudgetPlannerDialog state={state} summary={summary} setState={setState} onClose={() => setBudgetOpen(false)} today={today} />}
     {meaningCategory && <StockpileMeaningDialog category={meaningCategory} onClose={() => setMeaningCategory(null)} />}
@@ -1401,21 +1414,43 @@ function Inventory({ categoryKey = null, state, summary, transactions, setModal,
         {item.imageUrl ? <div className="product-thumb"><img src={item.imageUrl} alt="" /></div> : <div className="category-badge" style={{ '--category': CATEGORY_META[item.category]?.color }}><CategoryIcon category={item.category} /></div>}
         <div className="item-main">
           <div className="item-title"><span className={`tier tier-${item.tier}`}>TIER {item.tier}</span><h3>{item.name}</h3>{item.brand && <span className="brand-tag">{item.brand}</span>}{item.needsVerification && <span className="verification-tag">実物確認待ち</span>}{item.isExpiring && <span className="expiry-tag">{item.isExpired ? '期限切れ' : `あと${item.daysToExpiry}日`}</span>}{item.category === 'food' && !item.foodWeightG && <span className="amount-missing-tag">重量未登録</span>}{item.category === 'water' && !item.volumeMl && <span className="amount-missing-tag">水量未登録</span>}{item.category === 'water' && item.waterPurpose === 'utility' && <span className="utility-water-tag">生活用水・3L換算外</span>}</div>
+          <p className="lot-identity">期限：{item.expiry || (item.expiryMode === 'no-date-confirmed' ? '表示なし確認済み' : '未登録')} ・保管場所：{item.location || '未登録'}{item.category === 'food' && <> ・調理条件：{{ ready: 'そのまま可', heat: '要加熱', water: '要加水' }[item.foodPreparation] || '未確認'}</>}</p>
           <div className="stock-progress"><span style={{ width: `${Math.min(item.ratio * 100, 100)}%` }} /><i style={{ left: `${Math.min(item.ratio * 100, 100)}%` }} /></div>
-          <div className="item-meta"><span>在庫 <b>{item.quantity}{item.unit}</b> / 目標 {item.target}{item.unit}{item.needsVerification && <small>・実物確認まで達成度に含めません</small>}{item.isExpired && <small>・期限切れ分は達成度に含めません</small>}{item.category === 'food' && item.foodWeightG > 0 && <small>・1{item.unit} {formatFoodWeight(item.foodWeightG)}</small>}{item.category === 'water' && item.volumeMl > 0 && <small>・1{item.unit} {formatWaterVolume(item.volumeMl)}</small>}{item.barcode && <small>・JAN {item.barcode}</small>}</span>{Number(item.target) <= 0 ? <span className="shortage">目標未設定</span> : item.shortage > 0 ? <span className="shortage">あと {item.shortage}{item.unit}</span> : <span className="enough"><Check /> 目標達成</span>}</div>
-          {item.needsVerification && <aside className="legacy-verification-note"><AlertTriangle /><span><b>{inventoryReviewMessage(item)[0]}</b><small>{inventoryReviewMessage(item)[1]}</small></span>{canResolveInventoryReview(item) && <button type="button" onClick={() => confirmInventoryReview(item)} aria-label={`${item.name}の登録内容を実物と確認して在庫に反映`}><Check />登録内容を実物確認</button>}</aside>}
+          <div className="item-meta"><span>在庫 <b>{item.quantity}{item.unit}</b> / ロット配分 {item.target}{item.unit}（商品目標 {summary.rows.filter((row) => row.productId === item.productId).reduce((sum, row) => sum + Number(row.target || 0), 0)}{item.unit}）{item.needsVerification && <small>・実物確認まで達成度に含めません</small>}{item.isExpired && <small>・期限切れ分は達成度に含めません</small>}{item.category === 'food' && item.foodWeightG > 0 && <small>・1{item.unit} {formatFoodWeight(item.foodWeightG)}</small>}{item.category === 'water' && item.volumeMl > 0 && <small>・1{item.unit} {formatWaterVolume(item.volumeMl)}</small>}{item.barcode && <small>・JAN {item.barcode}</small>}</span>{Number(item.target) <= 0 ? <span className="shortage">目標未設定</span> : item.shortage > 0 ? <span className="shortage">このロットはあと {item.shortage}{item.unit}</span> : <span className="enough"><Check /> 配分達成</span>}</div>
+          {item.needsVerification && <aside className="legacy-verification-note"><AlertTriangle /><span><b>{inventoryReviewMessage(item)[0]}</b><small>{inventoryReviewMessage(item)[1]}</small></span>{canResolveInventoryReview(item) && <button type="button" onClick={() => confirmInventoryReview(item)} aria-label={`${lotLabel(item)}の登録内容を実物と確認して在庫に反映`}><Check />登録内容を実物確認</button>}</aside>}
         </div>
-        <div className="quick-actions"><button disabled={item.needsVerification} title={item.needsVerification ? '実物確認後に記録できます' : undefined} aria-label={`${item.name}を消費・廃棄`} onClick={() => setConsumeItem(item)}><Minus /></button><button aria-label={`${item.name}を新しい期限ロットとして補充`} onClick={() => setModal({ newLotFrom: item, suggestedQuantity: 1 })}><Plus /></button><button aria-label={`${item.name}を編集`} onClick={() => setModal(item)}><Pencil /></button><button aria-label={`${item.name}を削除`} className="danger" onClick={() => remove(item.id)}><Trash2 /></button></div>
+        <div className="quick-actions"><button disabled={item.needsVerification} title={item.needsVerification ? '実物確認後に記録できます' : undefined} aria-label={`${lotLabel(item)}を消費・廃棄`} onClick={() => setConsumeItem(item)}><Minus /></button><button aria-label={`${lotLabel(item)}を新しい期限ロットとして補充`} onClick={() => setModal({ newLotFrom: item, suggestedQuantity: 1 })}><Plus /></button><button aria-label={`${lotLabel(item)}を編集`} onClick={() => setModal(item)}><Pencil /></button><button aria-label={`${lotLabel(item)}を削除`} className="danger" onClick={() => remove(item.id)}><Trash2 /></button></div>
       </article>)}
       {!rows.length && <div className="empty-state">{state.inventory.length ? <Search /> : <PackagePlus />}<h3>{state.inventory.length ? '該当する備蓄品がありません' : '実物を確認して備蓄を登録'}</h3><p>{state.inventory.length ? '検索条件を変えてみてください。' : 'このアプリは未確認のサンプル在庫を加算しません。右下の追加ボタンから、手元にある品を登録してください。'}</p></div>}
     </div>
-    <details className="card inventory-history-panel">
-      <summary><span><History /><b>消費履歴と傾向</b><small>必要なときに開く</small></span><ChevronRight /></summary>
-      <div className="operation-panel"><div className="insight-strip"><span>30日消費<b>{insights.consumed30Days}</b></span><span>うち廃棄<b>{insights.discarded30Days}</b></span><span>最多<b>{insights.topConsumed?.name || '—'}</b></span></div>{transactions.length ? transactions.slice(0, 10).map((entry) => <div className="history-row" key={entry.id}><span className={`history-type ${entry.type}`}>{entry.type === 'rotate' ? '期限順消費' : entry.type === 'consume' ? '消費' : entry.type === 'discard' ? '廃棄' : entry.type === 'delete' ? '削除' : entry.type === 'edit' ? '編集' : '入庫'}</span><span><b>{entry.name}</b><small>{entry.quantityDelta > 0 ? '+' : ''}{entry.quantityDelta}{entry.unit}・{entry.reason || entry.note || ''}・{new Date(entry.at).toLocaleString('ja-JP')}</small></span></div>) : <div className="empty-small">操作すると履歴が記録されます</div>}</div>
-    </details>
+    <InventoryHistory transactions={transactions} />
     {currentConsumeItem && <ConsumptionModal item={currentConsumeItem} onClose={() => setConsumeItem(null)} onSave={consume} />}
     {benchmarkOpen && <PreparednessBenchmarkDialog kind="hygiene" onClose={() => setBenchmarkOpen(false)} />}
   </section>;
+}
+
+function InventoryHistory({ transactions }) {
+  const [query, setQuery] = useState('');
+  const [from, setFrom] = useState('');
+  const [until, setUntil] = useState('');
+  const [limit, setLimit] = useState(10);
+  const insights = useMemo(() => transactionInsights(transactions), [transactions]);
+  const rows = transactions.filter((entry) => {
+    const day = localDateKey(new Date(entry.at));
+    return entry.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (!from || day >= from) && (!until || day <= until);
+  });
+  const change = (setter) => (event) => { setter(event.target.value); setLimit(10); };
+  return <details className="card inventory-history-panel">
+    <summary><span><History /><b>消費履歴と傾向</b><small>保存中 {transactions.length}件・最大500件</small></span><ChevronRight /></summary>
+    <div className="operation-panel">
+      <div className="insight-strip"><span>30日消費・廃棄<b>{insights.entries30Days}件</b></span><span>うち廃棄<b>{insights.discarded30Days}件</b></span><span>記録回数が最多<b>{insights.topConsumed?.name || '—'}</b></span></div>
+      <div className="form-grid"><label><span>履歴の品名</span><input value={query} onChange={change(setQuery)} /></label><label><span>履歴の開始日</span><input type="date" value={from} onChange={change(setFrom)} /></label><label><span>履歴の終了日</span><input type="date" value={until} onChange={change(setUntil)} /></label></div>
+      {rows.slice(0, limit).map((entry) => <div className="history-row" key={entry.id}><span className={`history-type ${entry.type}`}>{{ rotate: '期限順消費', consume: '消費', discard: '廃棄', delete: '削除', edit: '編集' }[entry.type] || '入庫'}</span><span><b>{entry.name}</b><small>{entry.quantityDelta > 0 ? '+' : ''}{entry.quantityDelta}{entry.unit}・{entry.reason || entry.note || ''}・{new Date(entry.at).toLocaleString('ja-JP')}</small></span></div>)}
+      {!rows.length && <p>該当する履歴はありません</p>}
+      <p>{Math.min(limit, rows.length)} / {rows.length}件を表示</p>
+      {rows.length > limit && <button className="secondary-button" type="button" onClick={() => setLimit((value) => value + 10)}>さらに10件表示</button>}
+    </div>
+  </details>;
 }
 
 const CATEGORY_LONG_PRESS_MS = 600;
@@ -1690,16 +1725,22 @@ function ConsumptionModal({ item, onClose, onSave }) {
   </form></div>;
 }
 
-function EmergencyPlan({ state, summary, setState, setToast }) {
-  const [draft, setDraft] = useState(state.contact);
+function EmergencyPlan({ state, summary, setState, setToast, draft, setDraft }) {
+  const dirty = JSON.stringify(draft) !== JSON.stringify(state.contact);
   const [scenarioId, setScenarioId] = useState('earthquake');
   const [days, setDays] = useState(3);
   const [benchmarkOpen, setBenchmarkOpen] = useState(false);
   const plan = useMemo(() => generateEmergencyPlan(state, summary), [state, summary]);
   const simulation = useMemo(() => simulateDisaster(state, summary, scenarioId, days), [state, summary, scenarioId, days]);
-  useEffect(() => setDraft(state.contact), [state.contact]);
-  const set = (key, value) => setDraft((old) => ({ ...old, [key]: value }));
-  return <section className="wrap page-section narrow-page"><div className="page-title"><div><span className="kicker">EMERGENCY NOTE</span><h1>もしもの時のメモ</h1><p>通信が不安定でも、この端末から確認できます。</p></div></div>
+  const set = (key, value) => setDraft((old) => ({ ...(old || state.contact), [key]: value }));
+  const exportNote = () => {
+    const content = ['そなえメモ（保存済みの緊急メモ）', `出力日：${localDateKey()}`, `名前：${state.contact.name || '未登録'}`, `避難・集合場所：${state.contact.shelter || '未登録'}`, `緊急連絡先：${state.contact.phone || '未登録'}`, `家族への伝言：${state.contact.note || '未登録'}`, '', '緊急時は身の安全と自治体の指示を優先してください。', ...plan.immediate].join('\n');
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'sonae-emergency-note.txt'; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setToast('保存済みの緊急メモを出力しました');
+  };
+  return <section className="wrap page-section narrow-page"><div className="page-title"><div><span className="kicker">EMERGENCY NOTE</span><h1>もしもの時のメモ</h1><p>{APP_ENVIRONMENT.passkeyEnabled ? 'オフライン閲覧は認証から12時間以内・未ロック時に限ります。' : '初回表示後は、通信が不安定でもこの端末から確認できます。'}</p></div></div>
     <div className="emergency-banner"><ShieldCheck /><div><b>緊急時は安全確保と公的情報が最優先</b><span>このアプリは警報を配信しません。現在地の状況と自治体の指示を優先してください。</span></div></div>
     <section className="emergency-action-flow" aria-label="緊急時に確認する順序">
       <article><span>1</span><div><small>今いる場所</small><b>身の安全を確保</b><p>{simulation.scenario.opening}</p></div></article>
@@ -1713,7 +1754,7 @@ function EmergencyPlan({ state, summary, setState, setToast }) {
       <article><ClipboardList /><span>家族への伝言・連絡ルール</span><b>{state.contact.note || '未登録'}</b></article>
     </section>
     <details className="generated-plan compact-disclosure"><summary><span><span className="kicker">OFFLINE PLAN</span><b>備蓄と連絡の72時間計画</b><small>{plan.gaps.length ? `先に埋めたい弱点 ${plan.gaps.length}件` : '登録上の基礎条件を確認済み'}</small></span><span className="disclosure-label">計画を見る<ChevronDown /></span></summary><div className="generated-plan-content"><div className="section-heading compact"><div><h2>端末に保存された行動計画</h2></div><div className="benchmark-heading-actions"><button type="button" className="benchmark-help-button" aria-label="72時間と家庭備蓄の説明" onClick={() => setBenchmarkOpen(true)}><CircleHelp /></button><ShieldCheck /></div></div><div className="plan-columns"><article><h3>発災直後</h3>{plan.immediate.map((item) => <p key={item}><Check />{item}</p>)}</article><article><h3>最初の72時間</h3>{plan.first72Hours.map((item) => <p key={item}><Check />{item}</p>)}</article></div>{plan.gaps.length ? <div className="plan-gaps"><b>先に埋めたい弱点</b>{plan.gaps.map((gap) => <span key={gap}><AlertTriangle />{gap}</span>)}</div> : <div className="stage-clear-message"><Check /><div><b>登録上の基礎条件を確認済み</b><span>実物と地域の最新情報を定期的に見直してください。</span></div></div>}</div></details>
-    <details className="emergency-editor"><summary><span><Pencil /><b>緊急メモを編集する</b><small>集合場所・連絡先・家族ルールを変更</small></span><ChevronRight /></summary><form className="card plan-form" onSubmit={(e) => { e.preventDefault(); setState((old) => ({ ...old, contact: draft })); setToast('緊急メモを端末に保存しました'); }}>
+    <details className="emergency-editor"><summary><span><Pencil /><b>緊急メモを編集する</b>{dirty && <span>未保存・画面移動後も草稿を保持</span>}<small>集合場所・連絡先・家族ルールを変更</small></span><ChevronRight /></summary><form className="card plan-form" onSubmit={(e) => { e.preventDefault(); setState((old) => ({ ...old, contact: draft })); setToast('緊急メモを端末に保存しました'); }}>
       <label><span><Users />メモの名前</span><input value={draft.name} onChange={(e) => set('name', e.target.value)} /></label>
       <label><span><MapPin />避難・集合場所</span><input value={draft.shelter} onChange={(e) => set('shelter', e.target.value)} placeholder="例：〇〇小学校 体育館" /></label>
       <label><span><Phone />緊急連絡先</span><input value={draft.phone} onChange={(e) => set('phone', e.target.value)} placeholder="例：090-0000-0000" inputMode="tel" /></label>
@@ -1721,7 +1762,7 @@ function EmergencyPlan({ state, summary, setState, setToast }) {
       <button className="primary-button" type="submit"><Check />この端末に保存</button>
     </form></details>
     <details className="simulator compact-disclosure"><summary><span><span className="kicker">STOCKPILE REFERENCE</span><b>災害別の登録備蓄を確認</b><small>{simulation.scenario.name}・{simulation.days}日間は参考充足度 {simulation.score}%</small></span><span className="disclosure-label">条件を変える<ChevronDown /></span></summary><div className="simulator-content"><p className="simulation-disclaimer">地域リスク・建物安全・警報は評価していません。安全可否ではなく、登録済み備蓄の不足を探す参考表示です。</p><div className="simulator-controls"><label><span>想定</span><select value={scenarioId} onChange={(event) => setScenarioId(event.target.value)}>{DISASTER_SCENARIOS.map((scenario) => <option value={scenario.id} key={scenario.id}>{scenario.name}</option>)}</select></label><label><span>継続日数</span><input type="number" min="1" max="14" value={days} onChange={(event) => setDays(event.target.value)} /></label></div><div className={`simulation-result status-${simulation.statusKey}`}><div><span>登録備蓄の参考充足度</span><b>{simulation.score}<small>%</small></b><em>{simulation.status}</em></div><section><h3>{simulation.scenario.name}・{simulation.days}日間</h3><p>{simulation.scenario.opening}</p><strong>{simulation.advice}</strong><div className="gap-chips">{simulation.criticalGaps.map((gap) => <span key={gap.key}>{CATEGORY_META[gap.key]?.label || gap.key} {gap.reason === 'duration-unmeasured' ? '期間未測定' : `${gap.score}%`}</span>)}</div></section></div></div></details>
-    <div className="offline-note"><Zap /><div><b>初回表示後はオフラインでも確認できます</b><span>アプリ本体と入力済みデータをこの端末に保存します。商品情報の新規照会には通信が必要です。</span></div></div>
+    <div className="offline-note"><Zap /><div><b>{APP_ENVIRONMENT.passkeyEnabled ? '期限切れ・ロック後の再認証には通信が必要です' : '初回表示後はオフラインでも確認できます'}</b><span>事前に保存済みの緊急メモを出力し、端末のファイルや紙でも確認できるようにしてください。</span><button type="button" className="secondary-button" onClick={exportNote}><Download />保存済み緊急メモを出力</button></div></div>
     {benchmarkOpen && <PreparednessBenchmarkDialog kind="rescue" onClose={() => setBenchmarkOpen(false)} />}
   </section>;
 }
@@ -1874,18 +1915,18 @@ function ShareQrPanel({ onClose, setToast }) {
     setToast('QRコード画像を保存しました');
   };
   const host = (() => { try { return new URL(url).hostname; } catch { return ''; } })();
-  const isLoopback = /^(localhost|127\.0\.0\.1|::1)$/i.test(host);
+  const isLoopback = /^(localhost|127\.0\.0\.1|\[?::1\]?)$/i.test(host);
 
   return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="qr-panel" role="dialog" aria-modal="true" aria-labelledby="qr-panel-title">
     <div className="modal-title"><div><span className="kicker">QUICK ACCESS</span><h2 id="qr-panel-title">アクセス用QRコード</h2></div><button type="button" aria-label="QRコードを閉じる" onClick={onClose}><X /></button></div>
     <div className="qr-layout">
       <div className="qr-preview">{qrImage ? <img src={qrImage} alt={`${url}を開くQRコード`} /> : <div className="qr-loading"><QrCode />{error || '生成しています…'}</div>}</div>
       <div className="qr-settings">
-        <p>スマートフォンのカメラで読み取ると、このアプリをすぐに開けます。</p>
+        <p>他の端末から接続できるURLを確認してから、QRコードを共有してください。</p>
         <label><span>QRコードにするURL</span><input aria-label="QRコードにするURL" value={url} onChange={(event) => setUrl(event.target.value.trim())} inputMode="url" /></label>
-        {suggestions.length > 1 && <div className="access-suggestions"><span>利用可能な候補</span>{suggestions.map((candidate) => <button type="button" className={candidate === url ? 'active' : ''} key={candidate} onClick={() => setUrl(candidate)}>{candidate}</button>)}</div>}
-        {isLoopback && <div className="qr-warning"><AlertTriangle />localhostは他の端末から開けません。LANアドレスまたは公開URLを選んでください。</div>}
-        {!isLoopback && url.startsWith('http:') && <div className="qr-note">同じWi-Fi内で利用できます。外出先からのアクセスやスマートフォンのカメラ読取機能にはHTTPS公開URLを推奨します。</div>}
+        {suggestions.length > 1 && <div className="access-suggestions"><span>URL候補（接続未確認）</span>{suggestions.map((candidate) => <button type="button" className={candidate === url ? 'active' : ''} key={candidate} onClick={() => setUrl(candidate)}>{candidate}</button>)}</div>}
+        {isLoopback && <div className="qr-warning"><AlertTriangle />localhostは他の端末から開けません。接続先のHTTPS公開URLを入力してください。</div>}
+        {!isLoopback && url.startsWith('http:') && <div className="qr-note">このHTTPアドレスでは他端末のパスキーを利用できません。接続可能なHTTPSアドレスを設定してください。</div>}
         <div className="qr-actions"><button type="button" className="secondary-button" onClick={copyUrl}><Copy />URLをコピー</button><button type="button" className="primary-button" onClick={downloadQr} disabled={!qrImage}><Download />QR画像を保存</button></div>
       </div>
     </div>
@@ -1915,11 +1956,13 @@ function NotificationPanel({ state, summary, setToast, onClose, onOpenInventory,
   actionableEssentialGaps.forEach((gap) => notifications.add(`essential:${gap.key}`));
   const enableNotifications = async () => {
     if (!('Notification' in window)) return setToast('この端末はシステム通知に対応していません');
-    const permission = await Notification.requestPermission();
+    let permission;
+    try { permission = await Notification.requestPermission(); }
+    catch { setToast('通知の許可を確認できませんでした。端末設定を確認してください'); return; }
     if (permission === 'granted') {
       const advice = buildCharacterAdvice(state, summary);
-      new Notification(`${getCharacter(state.selectedCharacter).name}からのお知らせ`, { body: advice.text, icon: `${import.meta.env.BASE_URL}favicon.svg` });
-      setToast('次回からキャラクターがお知らせします');
+      const sent = await showDeviceNotification(`${getCharacter(state.selectedCharacter).name}からのお知らせ`, { body: advice.text, icon: `${import.meta.env.BASE_URL}favicon.svg` });
+      setToast(sent ? '通知を表示しました。次回のアプリ起動時にも確認します' : '通知を表示できませんでした。アプリの通知一覧で確認できます');
     } else setToast('通知は許可されませんでした');
   };
   const essentialGroup = actionableEssentialGaps.length ? <section className="notification-group essential-notification-group"><header><div><h3>主要備蓄の補充</h3><small>まず水・食料・携帯トイレを3日分まで</small></div><span>{actionableEssentialGaps.length}</span></header>{actionableEssentialGaps.map((gap) => <div className="notification-row" key={`essential-${gap.key}`}><span className="status-dot red" /><button type="button" className="notification-detail" onClick={onOpenInventory}><span><b>{gap.label}</b><small>3日分まであと{gap.shortage}{gap.unit}（{gap.reference}換算）</small></span><ChevronRight /></button></div>)}</section> : null;
@@ -1979,6 +2022,8 @@ function inventoryItemForm(source = null, { newLot = false, suggestedQuantity, p
     volumeMl: source.volumeMl || 0,
     waterPurpose: ['utility', 'drinking-cooking'].includes(source.waterPurpose) ? source.waterPurpose : '',
     foodWeightG: source.foodWeightG || 0,
+    foodPreparation: source.foodPreparation || 'unknown',
+    toiletUsesPerUnit: source.toiletUsesPerUnit || 1,
     packingVolumeMl: source.packingVolumeMl || 0,
     imageUrl: source.imageUrl || '',
     source: source.source || '',
@@ -2018,7 +2063,7 @@ function ItemModal({ item, initialItem, initialCategory, suggestedQuantity, inve
   const identityResetValues = (barcode, target) => ({
     name: '', category: '', waterPurpose: '', unit: emptyForm.unit, tier: emptyForm.tier,
     quantity: emptyForm.quantity, target, price: emptyForm.price, expiry: '', expiryMode: 'unknown', note: '', barcode,
-    brand: '', packageSize: '', volumeMl: 0, foodWeightG: 0, packingVolumeMl: 0,
+    brand: '', packageSize: '', volumeMl: 0, foodWeightG: 0, foodPreparation: 'unknown', toiletUsesPerUnit: 1, packingVolumeMl: 0,
     imageUrl: '', source: '', sourceUrl: '', location: '', lastChecked: localDateKey(),
     nextCheck: localDateKey(new Date(Date.now() + 30 * 86400000)),
     rotationEnabled: emptyForm.rotationEnabled, rotationLeadDays: emptyForm.rotationLeadDays,
@@ -2043,7 +2088,7 @@ function ItemModal({ item, initialItem, initialCategory, suggestedQuantity, inve
     const scannedProductId = cleaned ? `gtin:${cleaned}` : '';
     const productValues = Object.fromEntries([
       'name', 'category', 'unit', 'tier', 'price', 'brand', 'packageSize', 'volumeMl',
-      'foodWeightG', 'packingVolumeMl', 'imageUrl', 'source', 'sourceUrl', 'location',
+      'foodWeightG', 'foodPreparation', 'toiletUsesPerUnit', 'packingVolumeMl', 'imageUrl', 'source', 'sourceUrl', 'location',
       'rotationEnabled', 'rotationLeadDays', 'replenishmentPriority', 'replenishBy', 'purchaseFrom',
     ].filter((key) => product[key] !== undefined).map((key) => [key, product[key]]));
     setForm((old) => {
@@ -2074,6 +2119,8 @@ function ItemModal({ item, initialItem, initialCategory, suggestedQuantity, inve
     <div className="form-grid basic-category-grid"><label><span>カテゴリ</span><select required value={form.category} onChange={(e) => setForm((old) => { const category = e.target.value; return { ...old, category, waterPurpose: category === 'water' && old.category !== 'water' ? '' : old.waterPurpose, expiryMode: old.expiry ? 'dated' : category === 'food' && old.expiryMode === 'no-date-confirmed' ? 'no-date-confirmed' : 'unknown' }; })}><option value="" disabled>分類を選んでください</option>{Object.entries(CATEGORY_META).map(([key, value]) => <option value={key} key={key}>{value.label}</option>)}</select></label><label><span>重要度</span><select value={form.tier} onChange={(e) => set('tier', e.target.value)}><option value="1">Tier 1・生存必須</option><option value="2">Tier 2・継続生活</option><option value="3">Tier 3・快適性</option></select></label></div>
     <aside className={`item-benchmark item-benchmark-${form.category}`} aria-live="polite"><CategoryIcon category={form.category} /><div><small>{categoryGuidance.title}</small><b>{categoryGuidance.primary}</b><p>{categoryGuidance.detail}</p>{categoryGuidance.evidence && <a href={categoryGuidance.evidence.url} target="_blank" rel="noreferrer">根拠：{categoryGuidance.evidence.label}</a>}</div></aside>
     <div className="form-grid three quick-stock-grid"><label><span>在庫数</span><input required min="0" type="number" value={form.quantity} onChange={(e) => set('quantity', e.target.value)} /></label><label><span>目標数</span><input required min="0" type="number" value={form.target} onChange={(e) => set('target', e.target.value)} /></label><label><span>単位</span><input required value={form.unit} onChange={(e) => set('unit', e.target.value)} /></label></div>
+    {form.category === 'food' && <label className="full"><span>食品の調理条件</span><select aria-label="食品の調理条件" value={form.foodPreparation} onChange={(e) => set('foodPreparation', e.target.value)}><option value="unknown">未確認</option><option value="ready">開封してそのまま食べられる（実物確認済み）</option><option value="heat">加熱が必要</option><option value="water">加水が必要</option></select><small>一次バッグの自動選定には、そのまま食べられると確認した食品だけを使います。</small></label>}
+    {form.category === 'hygiene' && <label className="full"><span>携帯トイレ用品の1単位あたり回数</span><input type="number" min="1" max="10000" step="1" aria-label="携帯トイレ用品の1単位あたり回数" value={form.toiletUsesPerUnit} onChange={(e) => set('toiletUsesPerUnit', e.target.value)} /><small>1箱50回分なら「50」。在庫の単位が「回分」なら1回として数えます。便袋・凝固剤も包装内の対応回数を入力します。</small></label>}
     {form.category === 'food' && <label className="full amount-input"><span>1単位あたりの食料重量（g）</span><input min="0" type="number" value={form.foodWeightG} onChange={(e) => set('foodWeightG', e.target.value)} placeholder="例：アルファ米1食なら100" /><small>在庫数と掛け、1食150g×1日3食で日数を簡易比較します。450gは公的な必要重量ではありません。</small></label>}
     {form.category === 'water' && <div className="form-grid water-purpose-fields"><label><span>水の用途</span><select required value={form.waterPurpose} onChange={(e) => setForm((old) => ({ ...old, waterPurpose: e.target.value, expiryMode: old.expiry ? 'dated' : 'unknown' }))}><option value="" disabled>用途を選んでください</option><option value="drinking-cooking">飲料・調理用（3L換算）</option><option value="utility">生活用水（別枠）</option></select></label><label className="amount-input"><span>1単位あたりの水量（ml）</span><input min="0" type="number" value={form.volumeMl} onChange={(e) => set('volumeMl', e.target.value)} placeholder="例：500mlボトルなら500" /><small>{form.waterPurpose === 'utility' ? 'トイレ・洗濯などの生活用水として別枠表示し、飲料・調理用3Lの日数には加算しません。' : form.waterPurpose === 'drinking-cooking' ? '在庫数と掛け合わせ、飲料・調理用として1人1日3Lの日数を計算します。' : '用途を確認するまで3Lの日数計算には加算しません。'}</small></label></div>}
     {needsExpiryConfirmation && <fieldset className="essential-expiry-confirmation"><legend>{form.category === 'food' ? '食品の期限確認' : '飲料・調理用水の期限確認'}</legend><label><span>{form.category === 'food' ? '期限日' : '期限または交換日'}</span><input required={!foodWithoutPrintedDate} disabled={foodWithoutPrintedDate} type="date" value={foodWithoutPrintedDate ? '' : form.expiry} onChange={(e) => setForm((old) => ({ ...old, expiry: e.target.value, expiryMode: e.target.value ? 'dated' : 'unknown' }))} /></label>{form.category === 'food' && <label className="expiry-no-date-confirmation"><input type="checkbox" checked={foodWithoutPrintedDate} onChange={(e) => setForm((old) => ({ ...old, expiry: e.target.checked ? '' : old.expiry, expiryMode: e.target.checked ? 'no-date-confirmed' : old.expiry ? 'dated' : 'unknown' }))} /><span>実物に期限表示がない食品であることを確認</span></label>}<small>{form.category === 'food' ? '期限表示がある食品は日付を入力します。表示がない食品だけ、実物確認を選択してください。' : '賞味期限、使用期限、または自分で決めた交換日を入力するまで備蓄日数に加算しません。'}</small></fieldset>}

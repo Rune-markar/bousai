@@ -23,11 +23,11 @@ export function hasValidGtinCheckDigit(value) {
 export function inferInventoryCategory(product = {}) {
   const text = [product.categories, ...(product.categories_tags || []), product.product_name, product.generic_name]
     .filter(Boolean).join(' ').toLowerCase();
-  if (/battery|batteries|flashlight|lamp|lighting|power bank|電池|ライト|照明/.test(text)) return 'light';
-  if (/hygiene|toilet|soap|tissue|sanitary|cleaning|beauty|衛生|トイレ|石鹸|ティッシュ/.test(text)) return 'hygiene';
-  if (/fuel|gas cartridge|燃料|ガスボンベ|カセットボンベ/.test(text)) return 'heat';
-  if (/coffee|tea|chocolate|confection|snack|candy|コーヒー|菓子|チョコ/.test(text)) return 'comfort';
-  if (/water|waters|beverage|drink|juice|飲料|ミネラルウォーター|飲料水/.test(text)) return 'water';
+  if (/\b(?:battery|batteries|flashlights?|lamps?|lighting|power[ -]banks?)\b|電池|ライト|照明/.test(text)) return 'light';
+  if (/\b(?:hygiene|toilets?|soaps?|tissues?|sanitary|cleaning|beauty)\b|衛生|トイレ|石鹸|ティッシュ/.test(text)) return 'hygiene';
+  if (/\b(?:fuels?|gas[ -]cartridges?)\b|燃料|ガスボンベ|カセットボンベ/.test(text)) return 'heat';
+  if (/\b(?:coffees?|teas?|chocolates?|confection(?:ery)?|snacks?|cand(?:y|ies))\b|コーヒー|菓子|チョコ/.test(text)) return 'comfort';
+  if (/\b(?:waters?|beverages?|drinks?|juices?)\b|飲料|ミネラルウォーター|飲料水/.test(text)) return 'water';
   return 'food';
 }
 

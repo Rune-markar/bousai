@@ -13,11 +13,10 @@ export function getAccessInfo(req, { interfaces = networkInterfaces(), publicUrl
     .map((entry) => `${protocol}://${entry.address}${port}`);
   let configured = '';
   try {
-    if (publicUrl) configured = new URL(publicUrl).origin;
+    if (publicUrl) { const url = new URL(publicUrl); if (url.protocol === 'https:' && !url.username && !url.password) configured = url.origin; }
   } catch {
     configured = '';
   }
   const urls = unique([configured, requestOrigin, ...localUrls]);
-  const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
-  return { primary: configured || (localHost ? localUrls[0] : requestOrigin) || requestOrigin, urls };
+  return { primary: configured || requestOrigin, urls };
 }

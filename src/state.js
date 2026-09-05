@@ -3,9 +3,15 @@ import { createDefaultPowerPlan, normalizePowerPlan } from './power.js';
 import { parseWeightGrams } from '../shared/productLookup.mjs';
 import { APP_ENVIRONMENT } from './appEnvironment.js';
 
-export const STORAGE_KEY = APP_ENVIRONMENT.storageKey;
-export const RECOVERY_KEY_PREFIX = APP_ENVIRONMENT.recoveryKeyPrefix;
-export const SCHEMA_VERSION = 16;
+export let STORAGE_KEY = APP_ENVIRONMENT.storageKey;
+export let RECOVERY_KEY_PREFIX = APP_ENVIRONMENT.recoveryKeyPrefix;
+export function configureAccountStorage(userId) {
+  if (!/^[a-f0-9]{32}$/.test(userId)) throw new Error('Invalid account');
+  STORAGE_KEY = `sonae-note-account-v1-${userId}`;
+  RECOVERY_KEY_PREFIX = `${STORAGE_KEY}-recovery`;
+}
+
+export const SCHEMA_VERSION = 17;
 
 const PRODUCT_LOT_SCHEMA_VERSION = 15;
 
@@ -21,7 +27,7 @@ const LEGACY_SAMPLE_IDENTITIES = Object.freeze({
   coffee: { name: 'ドリップコーヒー', category: 'comfort' },
 });
 const LEGACY_SHELTER_PLACEHOLDER = '〇〇小学校 体育館';
-const PRODUCT_SAFETY_FIELD_KEYS = Object.freeze(['name', 'category', 'waterPurpose', 'tier', 'unit', 'volumeMl', 'foodWeightG']);
+const PRODUCT_SAFETY_FIELD_KEYS = Object.freeze(['name', 'category', 'waterPurpose', 'tier', 'unit', 'volumeMl', 'foodWeightG', 'foodPreparation', 'toiletUsesPerUnit']);
 const finiteNumber = (value, fallback = 0) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -203,6 +209,8 @@ export function normalizeInventoryItem(item = {}, index = 0) {
     packageSize: String(source.packageSize || ''),
     volumeMl: Math.max(0, finiteNumber(source.volumeMl)),
     ...(category === 'water' ? { waterPurpose } : {}),
+    foodPreparation: ['ready', 'heat', 'water'].includes(source.foodPreparation) ? source.foodPreparation : 'unknown',
+    toiletUsesPerUnit: Math.min(10000, Math.max(1, Math.floor(finiteNumber(source.toiletUsesPerUnit, 1)))),
     foodWeightG: Math.max(0, finiteNumber(source.foodWeightG, category === 'food' ? parseWeightGrams(`${source.packageSize || ''} ${source.name || ''}`) : 0)),
     packingVolumeMl: Math.max(0, finiteNumber(source.packingVolumeMl)),
     imageUrl: String(source.imageUrl || ''),
@@ -231,7 +239,7 @@ export function createDefaultState() {
     household: 2,
     contact: { name: '家族の緊急メモ', phone: '', shelter: '', note: '災害用伝言ダイヤル 171' },
     completedTips: [],
-    preparedness: { completed: [], loadouts: {}, bagSettings: {}, bagPurchasePlan: [], disasterChecks: {}, taskVerifications: {}, stockpileSkillClaims: [], targetDays: 7, annualBudget: 0, updatedAt: '' },
+    preparedness: { completed: [], medicineNotNeeded: null, loadouts: {}, bagSettings: {}, bagPurchasePlan: [], disasterChecks: {}, taskVerifications: {}, stockpileSkillClaims: [], targetDays: 7, annualBudget: 0, updatedAt: '' },
     transactions: [],
     lastVisitAt: '',
     selectedCharacter: 'hikari',
@@ -319,6 +327,9 @@ export function normalizeState(input) {
     completedTips: Array.isArray(input.completedTips) ? input.completedTips.filter((value) => typeof value === 'string') : [],
     preparedness: {
       completed: Array.isArray(input.preparedness?.completed) ? input.preparedness.completed.filter((value) => typeof value === 'string') : [],
+      medicineNotNeeded: input.preparedness?.medicineNotNeeded?.reason === 'no-regular-medication'
+        && Number.isFinite(Date.parse(input.preparedness.medicineNotNeeded.checkedAt))
+        ? { reason: 'no-regular-medication', household: finiteNumber(input.preparedness.medicineNotNeeded.household), checkedAt: String(input.preparedness.medicineNotNeeded.checkedAt) } : null,
       loadouts: Object.fromEntries(Object.entries(input.preparedness?.loadouts || {}).filter(([, value]) => Array.isArray(value)).map(([key, value]) => [key, [...new Set(value.filter((item) => typeof item === 'string'))]])),
       bagSettings: Object.fromEntries(Object.entries(input.preparedness?.bagSettings || {}).filter(([, value]) => value && typeof value === 'object').map(([key, value]) => [key, {
         mode: value.mode === 'custom' ? 'custom' : 'standard',
@@ -390,12 +401,10 @@ export function loadState(storage) {
     return parseStateData(raw);
   } catch (error) {
     if (!raw) return createDefaultState();
-    const backupKey = `${RECOVERY_KEY_PREFIX}-${Date.now()}`;
+    let backupKey = '';
     let backupStored = false;
-    try {
-      resolvedStorage.setItem(backupKey, raw);
-      backupStored = resolvedStorage.getItem(backupKey) === raw;
-    } catch { /* Keep the original key untouched even if backup storage is unavailable. */ }
+    try { backupKey = storeRecoveryBackup(resolvedStorage, raw); backupStored = true; }
+    catch { /* Preserve the original even when storage is unavailable. */ }
     return {
       ...createDefaultState(),
       onboarding: { completed: true, completedAt: '' },
@@ -422,4 +431,19 @@ export function createTransaction(type, item, quantityDelta = 0, note = '', meta
     ...metadata,
     at: new Date().toISOString(),
   };
+}
+
+// Verify the new copy before pruning older generations. Never remove the live key.
+export function storeRecoveryBackup(storage, raw, kind = 'recovery') {
+  const key = `${RECOVERY_KEY_PREFIX}-${kind}-${Date.now()}-${uid()}`;
+  storage.setItem(key, raw);
+  if (storage.getItem(key) !== raw) throw new Error('backup-failed');
+  try {
+    const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+      .filter((entry) => entry?.startsWith(`${RECOVERY_KEY_PREFIX}-`) && entry !== key)
+      .reverse()
+      .sort((a, b) => Number(b.match(/-(\d{13})(?:-|$)/)?.[1] || 0) - Number(a.match(/-(\d{13})(?:-|$)/)?.[1] || 0));
+    keys.slice(2).forEach((entry) => storage.removeItem(entry));
+  } catch { /* A verified copy still protects data if cleanup is unavailable. */ }
+  return key;
 }
