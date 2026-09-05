@@ -3,8 +3,14 @@ import { createDefaultPowerPlan, normalizePowerPlan } from './power.js';
 import { parseWeightGrams } from '../shared/productLookup.mjs';
 import { APP_ENVIRONMENT } from './appEnvironment.js';
 
-export const STORAGE_KEY = APP_ENVIRONMENT.storageKey;
-export const RECOVERY_KEY_PREFIX = APP_ENVIRONMENT.recoveryKeyPrefix;
+export let STORAGE_KEY = APP_ENVIRONMENT.storageKey;
+export let RECOVERY_KEY_PREFIX = APP_ENVIRONMENT.recoveryKeyPrefix;
+export function configureAccountStorage(userId) {
+  if (!/^[a-f0-9]{32}$/.test(userId)) throw new Error('Invalid account');
+  STORAGE_KEY = `sonae-note-account-v1-${userId}`;
+  RECOVERY_KEY_PREFIX = `${STORAGE_KEY}-recovery`;
+}
+
 export const SCHEMA_VERSION = 16;
 
 const PRODUCT_LOT_SCHEMA_VERSION = 15;

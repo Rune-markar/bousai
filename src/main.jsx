@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import AccountGate from './AccountGate.jsx';
 import App from './App.jsx';
 import PasskeyGate from './PasskeyGate.jsx';
 import './styles.css';
@@ -17,6 +18,6 @@ registerSW({
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <PasskeyGate enabled={APP_ENVIRONMENT.passkeyEnabled} offlineSessionKey={`${APP_ENVIRONMENT.storageKey}-passkey-session`}><App /></PasskeyGate>
+    {APP_ENVIRONMENT.id === 'personal' ? <AccountGate /> : <PasskeyGate enabled={APP_ENVIRONMENT.passkeyEnabled} offlineSessionKey={`${APP_ENVIRONMENT.storageKey}-passkey-session`}><App /></PasskeyGate>}
   </StrictMode>,
 );

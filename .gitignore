@@ -5,3 +5,6 @@ dist-demo/
 .worktrees/
 output/
 .data/
+dist-personal/
+.env*
+!.env.demo

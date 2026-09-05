@@ -13,6 +13,7 @@ import PracticalLoadout from './PracticalLoadout.jsx';
 import BagInventoryGrid from './BagInventoryGrid.jsx';
 import DisasterPreparedness from './DisasterPreparedness.jsx';
 import StockpileSkillTree from './StockpileSkillTree.jsx';
+import PersonalAccess from './PersonalAccess.jsx';
 import { createTransaction, loadState, normalizeInventoryItem, parseStateData, RECOVERY_KEY_PREFIX, STORAGE_KEY } from './state.js';
 import { defensePower, essentialPreparednessGates, preparednessProgress, togglePreparednessTask } from './preparedness.js';
 import { addBagPurchaseItem, completeLoadout, getLoadout, loadoutStatus, updateBagPurchaseItem, updateLoadout } from './loadouts.js';
@@ -97,8 +98,8 @@ function Brand() {
   return <div className="brand"><span className="brand-mark"><ShieldCheck size={22} /></span><span className="brand-copy"><span className="brand-name"><b>そなえメモ</b><em className={`environment-badge environment-${APP_ENVIRONMENT.id}`} title={`${APP_ENVIRONMENT.description}です。ほかの環境の保存データとは分離されています。`}>{APP_ENVIRONMENT.label}</em></span><small>暮らしに、ちいさな安心を。</small></span></div>;
 }
 
-function App() {
-  const [state, setState] = useState(loadState);
+function App({ initialState, onStateChange } = {}) {
+  const [state, setState] = useState(() => initialState || loadState());
   const [page, setPageState] = useState(pageFromLocation);
   const [pageTarget, setPageTarget] = useState(pageTargetFromLocation);
   const [modal, setModal] = useState(null);
@@ -150,6 +151,7 @@ function App() {
 
   useEffect(() => {
     if (state.storageRecovery?.blocked || storageSyncConflict) return;
+    if (onStateChange) { onStateChange(state); return; }
     try {
       const currentRaw = localStorage.getItem(STORAGE_KEY);
       if (currentRaw !== lastPersistedRawRef.current) {
@@ -165,8 +167,9 @@ function App() {
     } catch {
       setStorageWriteError(true);
     }
-  }, [state, storageSyncConflict]);
+  }, [state, storageSyncConflict, onStateChange]);
   useEffect(() => {
+    if (onStateChange) return undefined;
     const handleStoredStateChange = (event) => {
       // localStorage.clear() emits a storage event with key === null. Treat it
       // as a conflicting deletion so this tab does not silently lose data.
@@ -446,6 +449,7 @@ function App() {
       </header>
 
       <main key={`main-${stateViewRevision}`} ref={mainRef} {...backgroundA11y}>
+        {APP_ENVIRONMENT.isDemo && <PersonalAccess />}
         {page === 'home' && <Dashboard state={state} summary={summary} setState={setState} setPage={setPage} powerEntryRef={powerEntryRef} />}
         {page === 'inventory' && <Inventory state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
         {page === 'inventory-category' && <Inventory categoryKey={pageTarget} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
@@ -577,6 +581,7 @@ function SetupWizard({ state, setState }) {
   return <div className="setup-backdrop">
     <section ref={dialogRef} className="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title">
       <Brand />
+      {APP_ENVIRONMENT.isDemo && <PersonalAccess />}
       <ol className="setup-progress" aria-label={`初期設定 3ステップ中${step}ステップ目`}>
         {[{ label: '家族人数', icon: Users }, { label: '備蓄目標', icon: CalendarDays }, { label: '連絡先', icon: MapPin }].map(({ label, icon: Icon }, index) => { const number = index + 1; return <li className={number < step ? 'done' : number === step ? 'current' : ''} aria-current={number === step ? 'step' : undefined} key={label}><span>{number < step ? <Check /> : <Icon />}</span><b>{label}</b><small>{number} / 3</small></li>; })}
       </ol>
@@ -597,7 +602,7 @@ function SetupWizard({ state, setState }) {
       </div>}
       {step === 3 && <div className="setup-step">
         <h1 id="setup-title">集合場所と連絡先</h1>
-        <p>通信が使えないときにも、この端末で確認できます。未定の場合は後で設定できます。</p>
+        <p>{APP_ENVIRONMENT.id === 'personal' ? 'ログイン中に確認できます。未定の場合は後で設定できます。' : '通信が使えないときにも、この端末で確認できます。未定の場合は後で設定できます。'}</p>
         <div className="setup-contact-fields"><label><span><MapPin />避難・集合場所</span><input autoFocus value={contact.shelter} onChange={(event) => setContact((old) => ({ ...old, shelter: event.target.value }))} placeholder="例：〇〇小学校 体育館" /></label><label><span><Phone />緊急連絡先</span><input inputMode="tel" value={contact.phone} onChange={(event) => setContact((old) => ({ ...old, phone: event.target.value }))} placeholder="例：090-0000-0000" /></label></div>
         <div className="setup-actions setup-finish-actions"><button className="secondary-button" type="button" onClick={() => finish(false)}>あとで設定</button><button className="primary-button" type="button" onClick={() => finish(true)}><Check />初期設定を完了</button></div>
         <button className="setup-back-link" type="button" onClick={() => setStep(2)}>目標備蓄日数に戻る</button>
@@ -1718,10 +1723,10 @@ function EmergencyPlan({ state, summary, setState, setToast }) {
       <label><span><MapPin />避難・集合場所</span><input value={draft.shelter} onChange={(e) => set('shelter', e.target.value)} placeholder="例：〇〇小学校 体育館" /></label>
       <label><span><Phone />緊急連絡先</span><input value={draft.phone} onChange={(e) => set('phone', e.target.value)} placeholder="例：090-0000-0000" inputMode="tel" /></label>
       <label><span><ClipboardList />家族への伝言・連絡ルール</span><textarea value={draft.note} onChange={(e) => set('note', e.target.value)} rows="5" /></label>
-      <button className="primary-button" type="submit"><Check />この端末に保存</button>
+      <button className="primary-button" type="submit"><Check />{APP_ENVIRONMENT.id === 'personal' ? '変更を保存' : 'この端末に保存'}</button>
     </form></details>
     <details className="simulator compact-disclosure"><summary><span><span className="kicker">STOCKPILE REFERENCE</span><b>災害別の登録備蓄を確認</b><small>{simulation.scenario.name}・{simulation.days}日間は参考充足度 {simulation.score}%</small></span><span className="disclosure-label">条件を変える<ChevronDown /></span></summary><div className="simulator-content"><p className="simulation-disclaimer">地域リスク・建物安全・警報は評価していません。安全可否ではなく、登録済み備蓄の不足を探す参考表示です。</p><div className="simulator-controls"><label><span>想定</span><select value={scenarioId} onChange={(event) => setScenarioId(event.target.value)}>{DISASTER_SCENARIOS.map((scenario) => <option value={scenario.id} key={scenario.id}>{scenario.name}</option>)}</select></label><label><span>継続日数</span><input type="number" min="1" max="14" value={days} onChange={(event) => setDays(event.target.value)} /></label></div><div className={`simulation-result status-${simulation.statusKey}`}><div><span>登録備蓄の参考充足度</span><b>{simulation.score}<small>%</small></b><em>{simulation.status}</em></div><section><h3>{simulation.scenario.name}・{simulation.days}日間</h3><p>{simulation.scenario.opening}</p><strong>{simulation.advice}</strong><div className="gap-chips">{simulation.criticalGaps.map((gap) => <span key={gap.key}>{CATEGORY_META[gap.key]?.label || gap.key} {gap.reason === 'duration-unmeasured' ? '期間未測定' : `${gap.score}%`}</span>)}</div></section></div></div></details>
-    <div className="offline-note"><Zap /><div><b>初回表示後はオフラインでも確認できます</b><span>アプリ本体と入力済みデータをこの端末に保存します。商品情報の新規照会には通信が必要です。</span></div></div>
+    <div className="offline-note"><Zap /><div><b>{APP_ENVIRONMENT.id === 'personal' ? 'ログイン中の画面はオフラインでも確認できます' : '初回表示後はオフラインでも確認できます'}</b><span>{APP_ENVIRONMENT.id === 'personal' ? '再読込・ログイン・期限切れ後の再認証には通信が必要です。必要なメモは事前に別途保存してください。' : 'アプリ本体と入力済みデータをこの端末に保存します。商品情報の新規照会には通信が必要です。'}</span></div></div>
     {benchmarkOpen && <PreparednessBenchmarkDialog kind="rescue" onClose={() => setBenchmarkOpen(false)} />}
   </section>;
 }
@@ -1839,6 +1844,10 @@ function ShareQrPanel({ onClose, setToast }) {
     try {
       const parsed = new URL(url);
       if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error();
+      if (APP_ENVIRONMENT.passkeyEnabled && (parsed.protocol !== 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname))) {
+        setError('スマホでログインするには、個人用のHTTPS公開URLを入力してください。');
+        return () => { active = false; };
+      }
       setError('');
       import('qrcode').then((module) => (module.default || module).toDataURL(parsed.href, {
         width: 360,
@@ -1881,11 +1890,11 @@ function ShareQrPanel({ onClose, setToast }) {
     <div className="qr-layout">
       <div className="qr-preview">{qrImage ? <img src={qrImage} alt={`${url}を開くQRコード`} /> : <div className="qr-loading"><QrCode />{error || '生成しています…'}</div>}</div>
       <div className="qr-settings">
-        <p>スマートフォンのカメラで読み取ると、このアプリをすぐに開けます。</p>
+        <p>スマートフォンで読み取り、接続先で自分のパスキーを使ってログインします。</p>
         <label><span>QRコードにするURL</span><input aria-label="QRコードにするURL" value={url} onChange={(event) => setUrl(event.target.value.trim())} inputMode="url" /></label>
-        {suggestions.length > 1 && <div className="access-suggestions"><span>利用可能な候補</span>{suggestions.map((candidate) => <button type="button" className={candidate === url ? 'active' : ''} key={candidate} onClick={() => setUrl(candidate)}>{candidate}</button>)}</div>}
-        {isLoopback && <div className="qr-warning"><AlertTriangle />localhostは他の端末から開けません。LANアドレスまたは公開URLを選んでください。</div>}
-        {!isLoopback && url.startsWith('http:') && <div className="qr-note">同じWi-Fi内で利用できます。外出先からのアクセスやスマートフォンのカメラ読取機能にはHTTPS公開URLを推奨します。</div>}
+        {suggestions.length > 1 && <div className="access-suggestions"><span>接続先の候補</span>{suggestions.map((candidate) => <button type="button" className={candidate === url ? 'active' : ''} key={candidate} onClick={() => setUrl(candidate)}>{candidate}</button>)}</div>}
+        {isLoopback && <div className="qr-warning"><AlertTriangle />localhostは他の端末から開けません。個人用のHTTPS公開URLを指定してください。</div>}
+        {!isLoopback && url.startsWith('http:') && <div className="qr-note">HTTPではスマホのパスキー認証を利用できません。個人用のHTTPS公開URLが必要です。</div>}
         <div className="qr-actions"><button type="button" className="secondary-button" onClick={copyUrl}><Copy />URLをコピー</button><button type="button" className="primary-button" onClick={downloadQr} disabled={!qrImage}><Download />QR画像を保存</button></div>
       </div>
     </div>

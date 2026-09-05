@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { getAccessInfo } from './accessInfo.mjs';
 
-describe('getAccessInfo', () => {
-  it('localhost access prefers a LAN URL for a scannable QR code', () => {
+describe('mobile account access', () => {
+  it('does not advertise localhost or HTTP LAN URLs as mobile passkey endpoints', () => {
     const result = getAccessInfo({ headers: { host: 'localhost:4195' } }, { interfaces: { WiFi: [{ family: 'IPv4', internal: false, address: '192.168.1.20' }] }, publicUrl: '' });
-    expect(result.primary).toBe('http://192.168.1.20:4195');
-    expect(result.urls).toContain('http://localhost:4195');
+    expect(result).toEqual({ primary: '', urls: [], requiresHttps: true });
   });
-
-  it('configured HTTPS public URL takes priority', () => {
-    const result = getAccessInfo({ headers: { host: 'localhost:4173' } }, { interfaces: {}, publicUrl: 'https://sonae.example/app' });
-    expect(result.primary).toBe('https://sonae.example');
+  it('preserves a configured HTTPS public path', () => {
+    expect(getAccessInfo({ headers: { host: 'localhost:4173' } }, { publicUrl: 'https://sonae.example/app/' }).primary).toBe('https://sonae.example/app/');
+  });
+  it('uses the HTTPS proxy origin', () => {
+    expect(getAccessInfo({ headers: { host: 'app:4175', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'sonae.example' } }, { publicUrl: '' }).primary).toBe('https://sonae.example/');
   });
 });

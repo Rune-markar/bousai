@@ -8,6 +8,11 @@ const ENVIRONMENTS = Object.freeze({
     passkeyEnabled: true,
     description: 'この端末のローカル環境',
   }),
+  personal: Object.freeze({
+    id: 'personal', label: '個人用', storageKey: 'sonae-note-account-v1',
+    backupFilenamePrefix: 'sonae-note', appApiEnabled: true, passkeyEnabled: true,
+    description: 'ログインしたユーザー専用の保存領域',
+  }),
   demo: Object.freeze({
     id: 'demo',
     label: 'デモ',

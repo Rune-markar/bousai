@@ -1,0 +1,37 @@
+name: sonae-personal
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      PASSKEY_ORIGIN: https://${SONAE_DOMAIN:?Set SONAE_DOMAIN to the personal site hostname}
+      ACCOUNT_DATA_DIR: /app/.data/accounts
+    volumes:
+      - account_data:/app/.data
+    # No host port: only the HTTPS reverse proxy can reach this service.
+    expose:
+      - "4175"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4175/api/account/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SONAE_DOMAIN: ${SONAE_DOMAIN:?Set SONAE_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls_data:/data
+      - tls_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  account_data:
+  tls_data:
+  tls_config:
