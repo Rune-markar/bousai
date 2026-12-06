@@ -8,7 +8,7 @@ import BagInventoryGrid from './BagInventoryGrid.jsx';
 const itemSymbol = (category) => category === 'water' ? '💧' : category === 'food' ? '🍚' : category === 'hygiene' ? '🧼' : category === 'light' ? '🔋' : '📦';
 const autoModeLabels = { inventory: '備蓄から自動選定', ideal: '理想構成', custom: '自分で選ぶ' };
 
-export default function PracticalLoadout({ taskId, state, onChange, onMedicineApplicability, onBagSettings, onAddPurchase, onComplete, onClose, today }) {
+export default function PracticalLoadout({ initialPanel = 'suggestion', taskId, state, onChange, onMedicineApplicability, onBagSettings, onAddPurchase, onComplete, onClose, today }) {
   const loadout = state && taskId ? getLoadout(taskId) : null;
   const status = loadoutStatus(state, taskId);
   const completed = status.ready && Boolean(state.preparedness?.completed?.includes(taskId));
@@ -42,8 +42,8 @@ export default function PracticalLoadout({ taskId, state, onChange, onMedicineAp
 
   useEffect(() => {
     setSelectedId('');
-    setMobilePanel('suggestion');
-    setModePickerOpen(!bagSettings(state, taskId)?.autoMode);
+    setMobilePanel(initialPanel);
+    setModePickerOpen(initialPanel === 'suggestion' && !bagSettings(state, taskId)?.autoMode);
     setPackingPhase('idle');
   }, [taskId]);
 

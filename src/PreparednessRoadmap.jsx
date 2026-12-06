@@ -17,6 +17,7 @@ const evacuationBagStages = [
 
 export function EvacuationBags({ state, setState, setToast, setPage, today }) {
   const [activeLoadout, setActiveLoadout] = useState(null);
+  const [bagPanel, setBagPanel] = useState('suggestion');
   const primarySettings = bagSettings(state, 'bag-primary');
   const secondarySettings = bagSettings(state, 'bag-secondary');
   const primaryPacking = useMemo(() => primarySettings.autoMode
@@ -75,13 +76,14 @@ export function EvacuationBags({ state, setState, setToast, setPage, today }) {
           {settings.autoMode ? <><div className="bag-plan-summary"><span><small>バッグ容量</small><b>{settings.capacityL}L</b></span><span><small>自動モード</small><b className="bag-mode-summary">{modeLabel}</b></span><span><small>構成品</small><b>{plannedItems.length}<em>品目</em></b></span><span><small>{settings.autoMode === 'inventory' ? '収納単位' : '選択数'}</small><b>{totalUnits}<em>点</em></b></span></div>
           {settings.autoMode === 'inventory' && packing?.items.length ? <div className="bag-preview-grid"><BagInventoryGrid compact items={packing.items} usableCapacityMl={packing.usableCapacityMl} label={`${stage.title}の容量配置プレビュー`} /><small>面積は収納容量の比較目安</small></div> : <div className="bag-preview-list">{plannedItems.length ? plannedItems.slice(0, 4).map((item) => <span key={item.id}><b>{item.name}</b><small>{settings.autoMode === 'inventory' ? `${item.quantity}${item.unit}` : '構成に含む'}</small></span>) : <p><AlertTriangle />構成に含める物がありません</p>}{plannedItems.length > 4 && <em>ほか {plannedItems.length - 4}品目</em>}</div>}</> : <div className="bag-mode-unset"><Sparkles /><span><b>自動モードは未設定です</b><small>方式を選ぶまで中身は配列しません</small></span></div>}
           {stage.id === 'bag-secondary' && settings.autoMode === 'inventory' && primarySettings.autoMode === 'inventory' && <p className="bag-reserved-summary">一時避難バッグの {(primaryPacking?.items || []).reduce((sum, item) => sum + item.quantity, 0)}点は重複させず確保済み</p>}
-          <button type="button" className="bag-open-planner" onClick={() => setActiveLoadout(stage.id)}><Sparkles /><span><b>{settings.autoMode ? '自動モードを確認・変更' : '自動モードを設定'}</b><small>3方式・不足品・実物確認</small></span><ChevronRight /></button>
+          <button type="button" className="bag-open-planner" onClick={() => { setBagPanel('suggestion'); setActiveLoadout(stage.id); }}><Sparkles /><span><b>{settings.autoMode ? '自動モードを確認・変更' : '自動モードを設定'}</b><small>提案を見る・不足品を確認</small></span><ChevronRight /></button>
+          <button className="secondary-button" onClick={() => { setBagPanel('checklist'); setActiveLoadout(stage.id); }}>実際に入れた物を確認</button>
         </article>;
       })}
     </div>
 
     <p className="bag-safety-note"><ShieldCheck />自動選定は収納計画です。実際にバッグへ入れた後、画面内の「現物確認」で一つずつ確認してください。</p>
-    {activeLoadout && <PracticalLoadout onMedicineApplicability={(notNeeded) => setState((old) => updateMedicineApplicability(old, notNeeded))} taskId={activeLoadout} state={state} onChange={(packed) => setState((old) => updateLoadout(old, activeLoadout, packed))} onBagSettings={(settings) => setState((old) => updateBagSettings(old, activeLoadout, settings))} onAddPurchase={(itemId) => { setState((old) => addBagPurchaseItem(old, activeLoadout, itemId)); setToast('不足品を防災予算計画へ追加しました'); }} onComplete={finishLoadout} onClose={() => setActiveLoadout(null)} today={today} />}
+    {activeLoadout && <PracticalLoadout initialPanel={bagPanel} onMedicineApplicability={(notNeeded) => setState((old) => updateMedicineApplicability(old, notNeeded))} taskId={activeLoadout} state={state} onChange={(packed) => setState((old) => updateLoadout(old, activeLoadout, packed))} onBagSettings={(settings) => setState((old) => updateBagSettings(old, activeLoadout, settings))} onAddPurchase={(itemId) => { setState((old) => addBagPurchaseItem(old, activeLoadout, itemId)); setToast('不足品を防災予算計画へ追加しました'); }} onComplete={finishLoadout} onClose={() => setActiveLoadout(null)} today={today} />}
   </section>;
 }
 

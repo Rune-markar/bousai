@@ -4,7 +4,7 @@ import { DISASTER_PREPAREDNESS, disasterCompletion, toggleDisasterTask } from '.
 
 const icons = { house: House, rain: CloudRain, waves: Waves, flame: Flame, mountain: Mountain, snow: Snowflake };
 
-export default function DisasterPreparedness({ state, setState, setToast, selectedId, onSelect }) {
+export default function DisasterPreparedness({ state, setState, setToast, selectedId, onSelect, onLearn }) {
   const selected = DISASTER_PREPAREDNESS.find((item) => item.id === selectedId) || DISASTER_PREPAREDNESS[0];
   const checks = state.preparedness?.disasterChecks || {};
   const progress = useMemo(() => disasterCompletion(checks, selected), [checks, selected]);
@@ -42,6 +42,7 @@ export default function DisasterPreparedness({ state, setState, setToast, select
         <aside className="disaster-immediate"><div><span>WHEN IT HAPPENS</span><h3>発生したときの初動</h3></div><ol>{selected.immediate.map((action, index) => <li key={action}><span>{index + 1}</span><p>{action}</p></li>)}</ol><p className="disaster-caution"><ShieldCheck />自分と家族の命を守る行動を最優先にしてください。状況に応じて自治体・気象庁・消防などの最新情報を確認します。</p></aside>
       </div>
     </div>
+    <button className="secondary-button" onClick={() => onLearn(selected.id)}>関連する防災知識を読む</button>
     <p className="disaster-next-hint">ほかの災害も選んで確認できます <ChevronRight /></p>
   </section>;
 }

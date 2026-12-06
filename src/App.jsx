@@ -455,9 +455,9 @@ function App({ initialState, onStateChange } = {}) {
         {page === 'bags' && <EvacuationBags state={state} setState={setState} setToast={setToast} setPage={setPage} today={currentDay} />}
         {page === 'rolling' && <RollingStock state={state} summary={summary} transactions={state.transactions} updateInventory={updateInventory} onBack={() => setPage(returnPage.current?.page || 'inventory', { target: returnPage.current?.target })} returnLabel={returnPage.current?.page === 'home' ? 'ホームへ戻る' : returnPage.current && returnPage.current.page !== 'inventory' ? '元の画面へ戻る' : '備蓄へ戻る'} targetLotId={pageTarget} today={currentDay} />}
         {page === 'roadmap' && <PreparednessRoadmap state={state} summary={summary} setState={setState} setPage={setPage} setToast={setToast} targetTaskId={pageTarget} today={currentDay} />}
-        {page === 'disasters' && <DisasterPreparedness selectedId={explicitHazard} onSelect={setExplicitHazard} state={state} setState={setState} setToast={setToast} />}
+        {page === 'disasters' && <DisasterPreparedness onLearn={(hazard) => setPage('learn', { target: hazard })} selectedId={explicitHazard} onSelect={setExplicitHazard} state={state} setState={setState} setToast={setToast} />}
         {page === 'plan' && <EmergencyPlan onHazard={setExplicitHazard} hazard={DISASTER_PREPAREDNESS.find((entry) => entry.id === explicitHazard)} draft={emergencyDraft || state.contact} setDraft={setEmergencyDraft} state={state} summary={summary} setState={setState} setToast={setToast} />}
-        {page === 'learn' && <Learn completed={state.completedTips} setState={setState} />}
+        {page === 'learn' && <Learn hazard={pageTarget} completed={state.completedTips} setState={setState} />}
         {page === 'power' && <PowerEcosystem plan={state.powerPlan} onChange={(powerPlan) => setState((old) => ({ ...old, powerPlan }))} onBack={() => setPage('home')} />}
       </main>
 

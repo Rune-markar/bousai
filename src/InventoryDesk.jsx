@@ -8,6 +8,7 @@ export function InventoryDesk({
   summary,
   setState,
   setModal,
+  onConsume,
   setPage,
   today,
   setToast,
@@ -85,6 +86,7 @@ export function InventoryDesk({
               <p>
                 {lot.location || '場所未登録'} ／ {lot.expiry || '期限未登録'}
               </p>
+              <button disabled={lot.needsVerification || lot.quantity <= 0} onClick={() => onConsume(lot)}>消費・廃棄を記録</button>
               <button onClick={() => setModal(lot)}>ロットを編集</button>
               <button
                 onClick={() =>
