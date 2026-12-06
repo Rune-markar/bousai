@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
-import { configureAccountStorage, createDefaultState } from './state.js';
+import { configureAccountStorage, createDefaultState, parseStateData } from './state.js';
 import App from './App.jsx';
 
 export async function accountRequest(path, { userId, ...options } = {}) {
@@ -126,7 +126,8 @@ export function AccountWorkspace({ user, onAuthLost }) {
       if (cached?.dirty && !useServer && cached.revision !== remote.revision) {
         snapshot.current = cached; stopped.current = true; setProblem('conflict'); setNotice('別端末に新しい保存があります。未送信の変更を保存してから、サーバーのデータを開いてください。'); return;
       }
-      const next = cached?.dirty && !useServer ? cached : { revision: remote.revision, state: remote.state || createDefaultState(), dirty: !remote.state };
+      const source = cached?.dirty && !useServer ? cached : { revision: remote.revision, state: remote.state, dirty: !remote.state };
+      const next = { ...source, state: source.state ? parseStateData(JSON.stringify(source.state)) : createDefaultState() };
       snapshot.current = next;
       sessionStorage.setItem(key, JSON.stringify(next));
       configureAccountStorage(user.id);
@@ -135,7 +136,7 @@ export function AccountWorkspace({ user, onAuthLost }) {
     } catch (error) {
       if (!alive.current) return;
       if (error.status === 401 || error.message === 'account_changed') { onAuthLost(); return; }
-      stopped.current = true; setProblem('load'); setNotice('データを読み込めません。通信とブラウザの保存設定を確認してください。');
+      stopped.current = true; setProblem('load'); setNotice(error.message === 'future-schema' ? '新しい形式の保存データです。アプリを更新してから開いてください。' : 'データを読み込めません。通信とブラウザの保存設定を確認してください。');
     }
   }, [key, user.id, onAuthLost]);
   const flush = useCallback(async () => {

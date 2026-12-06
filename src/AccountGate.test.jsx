@@ -30,6 +30,17 @@ describe('account data synchronization', () => {
     expect(JSON.parse(writes[1][1].body).state.household).toBe(7);
     expect(localStorage.getItem('sonae-note-state-v1')).toBeNull();
   });
+  it('reads legacy server state without writing until the first edit', async () => {
+    const fetcher = vi.fn().mockResolvedValue(response({ revision: 2, state: { ...createDefaultState(), schemaVersion: 17, contact: { shelter: '旧避難先' } } }));
+    vi.stubGlobal('fetch', fetcher);
+    render(<AccountWorkspace user={user} onAuthLost={vi.fn()} />);
+    await screen.findByText('編集');
+    const saved = JSON.parse(sessionStorage.getItem(draftKey));
+    expect(saved.state.schemaVersion).toBe(createDefaultState().schemaVersion);
+    expect(saved.state.contact).toMatchObject({ shelter: '旧避難先', meetingPlace: '', destinations: {} });
+    expect(saved.dirty).toBe(false);
+    expect(fetcher.mock.calls.some(([, options]) => options.method === 'PUT')).toBe(false);
+  });
   it('keeps unsent edits when the server reports a revision conflict', async () => {
     vi.stubGlobal('fetch', vi.fn((url, options) => Promise.resolve(options.method === 'PUT' ? response({ error: 'revision_conflict' }, 409) : response({ revision: 3, state: createDefaultState() }))));
     render(<AccountWorkspace user={user} onAuthLost={vi.fn()} />);
