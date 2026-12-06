@@ -77,10 +77,18 @@ export function EmergencyCard({ contact }) {
     phone: '電話',
     note: '伝言',
   };
+  const [hazardId, setHazardId] = useState('');
   const [include, select] = useState(Object.keys(fields));
   return (
     <details className="card">
       <summary>緊急カードを印刷・PDF保存</summary>
+      <label>
+        印刷する避難候補
+        <select value={hazardId} onChange={(event) => setHazardId(event.target.value)}>
+          <option value="">すべての災害</option>
+          {DISASTER_PREPAREDNESS.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>
       {Object.entries(fields).map(([id, label]) => (
         <label key={id}>
           <input
@@ -99,7 +107,7 @@ export function EmergencyCard({ contact }) {
       ))}
       <div className="print-card">
         <h2>家族の緊急カード</h2>
-        {emergencyCardRows(contact, { include }).map((r, i) => (
+        {emergencyCardRows(contact, { include, hazardId }).map((r, i) => (
           <p key={i}>
             <b>{r.label}</b>
             <br />
