@@ -23,12 +23,11 @@ import { Learn } from './Learn.jsx';
 const nav = [
   { id: 'home', label: 'ホーム', icon: Home },
   { id: 'inventory', label: '備蓄', icon: Box },
-  { id: 'disasters', label: '災害対策', icon: ShieldAlert },
+  { id: 'planning', label: '備えの計画', icon: ShieldAlert },
   { id: 'plan', label: '緊急メモ', icon: ClipboardList },
-  { id: 'learn', label: '知る', icon: BookOpen },
 ];
 
-const pageIds = new Set([...nav.map(({ id }) => id), 'bags', 'roadmap', 'power', 'rolling', 'stockpile-skills', 'inventory-category']);
+const pageIds = new Set([...nav.map(({ id }) => id), 'learn', 'disasters', 'bags', 'roadmap', 'power', 'rolling', 'stockpile-skills', 'inventory-category']);
 
 const inventoryCategoryRoute = () => {
   const match = window.location.hash.replace(/^#\/?/, '').match(/^inventory-category\/([^/]+)$/);
@@ -123,7 +122,7 @@ function App({ initialState, onStateChange } = {}) {
 
   const setPage = useCallback((nextPage, { replace = false, target = null } = {}) => {
     if (!pageIds.has(nextPage)) return;
-    if (nextPage === 'rolling' && pageFromLocation() !== 'rolling') {
+    if (['rolling', 'stockpile-skills'].includes(nextPage) && pageFromLocation() !== nextPage) {
       returnPage.current = { page: pageFromLocation(), target: pageTargetFromLocation() };
     }
     if (nextPage === 'plan' && pageFromLocation() === 'disasters') setExplicitHazard((id) => id || DISASTER_PREPAREDNESS[0].id);
@@ -273,6 +272,7 @@ function App({ initialState, onStateChange } = {}) {
       const frame = window.requestAnimationFrame(() => stockpileSkillEntryRef.current?.focus());
       return () => window.cancelAnimationFrame(frame);
     }
+    if (page === 'inventory' && pageTarget === 'data') return;
     if (page === 'rolling' && pageTarget) return;
     if (page === 'power') return;
     if (page === 'stockpile-skills') return;
@@ -419,11 +419,7 @@ function App({ initialState, onStateChange } = {}) {
   }, [onboardingActive]);
   const backgroundA11y = onboardingActive || recoveryBlocked ? { 'aria-hidden': true, inert: true } : {};
   const chromeA11y = onboardingActive || recoveryBlocked || page === 'stockpile-skills' ? { 'aria-hidden': true, inert: true } : {};
-  const navigationPage = ['stockpile-skills', 'inventory-category', 'rolling'].includes(page)
-    ? 'inventory'
-    : ['bags', 'roadmap', 'power'].includes(page)
-      ? 'home'
-      : page;
+  const navigationPage = ['inventory-category','rolling'].includes(page) ? 'inventory' : ['learn','disasters','bags','roadmap','stockpile-skills','power'].includes(page) ? 'planning' : page;
   const persistenceAlert = !recoveryBlocked && (storageSyncConflict ? <section className="storage-persistence-alert storage-sync-conflict" role="alert">
     <AlertTriangle />
     <span><b>{storageSyncDeleted ? '別のタブで保存データが削除されました' : '別のタブで保存データが変更されました'}</b><small>{storageSyncDeleted ? 'このタブのデータは保持しています。先にファイル保存してから、この内容を端末へ戻してください。' : 'このタブからは上書きしていません。先に現在データをファイル保存してから、別タブの最新データを読み込んでください。'}</small></span>
@@ -447,20 +443,20 @@ function App({ initialState, onStateChange } = {}) {
         <nav className="desktop-nav" aria-label="メインナビゲーション">
           {nav.map(({ id, label, icon: Icon }) => <button aria-current={navigationPage === id ? 'page' : undefined} className={navigationPage === id ? 'active' : ''} key={id} onClick={() => setPage(id)}><Icon size={18} />{label}</button>)}
         </nav>
-        <div className="header-actions">{!online && <span className="offline-badge"><WifiOff />オフライン</span>}<button className="notification-button" aria-label="オプションを開く" onClick={() => setOptionsOpen(true)}><Settings size={20} /></button><button className="notification-button share-button" aria-label="アクセス用QRコードを開く" onClick={() => setShareOpen(true)}><QrCode size={20} /></button><button className="notification-button" aria-label={`通知一覧を開く（${summary.notificationCount}件）`} onClick={() => setNotificationsOpen(true)}><Bell size={20} /><span>{summary.notificationCount}</span></button></div>
+        <div className="header-actions">{!online && <span className="offline-badge"><WifiOff />オフライン</span>}<button className="notification-button" aria-label="オプションを開く" onClick={() => setOptionsOpen(true)}><Settings size={20} /></button><button className="notification-button" aria-label={`通知一覧を開く（${summary.notificationCount}件）`} onClick={() => setNotificationsOpen(true)}><Bell size={20} /><span>{summary.notificationCount}</span></button></div>
       </header>
 
       <main key={`main-${stateViewRevision}`} ref={mainRef} {...backgroundA11y}>
-        {APP_ENVIRONMENT.isDemo && <PersonalAccess />}
+        {page === 'planning' && <section className="wrap page-section"><h1>備えの計画</h1><nav className="desk-tools" aria-label="計画の種類">{Object.entries({disasters:'災害対策',roadmap:'ロードマップ',bags:'避難バッグ',power:'電力設計',learn:'知る','stockpile-skills':'備蓄スキルツリー'}).map(([id,label])=><button key={id} onClick={()=>setPage(id)}>{label}</button>)}</nav><EmergencyPlan planning state={state} summary={summary} /></section>}
         {page === 'home' && <Dashboard state={state} summary={summary} setState={setState} setPage={setPage} onRegister={() => { setPage('inventory'); setModal('new'); }} powerEntryRef={powerEntryRef} today={currentDay} />}
-        {page === 'inventory' && <Inventory {...queryProps} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
+        {page === 'inventory' && <Inventory openData={pageTarget === 'data'} {...queryProps} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
         {page === 'inventory-category' && <Inventory {...queryProps} categoryKey={pageTarget} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
-        {page === 'stockpile-skills' && !onboardingActive && <StockpileSkillsPage state={state} setState={setState} setToast={setToast} onClose={() => setPage('inventory', { replace: true })} today={currentDay} />}
+        {page === 'stockpile-skills' && !onboardingActive && <StockpileSkillsPage state={state} setState={setState} setToast={setToast} onClose={() => setPage(returnPage.current?.page || 'inventory', { replace: true, target: returnPage.current?.target })} today={currentDay} />}
         {page === 'bags' && <EvacuationBags state={state} setState={setState} setToast={setToast} setPage={setPage} today={currentDay} />}
         {page === 'rolling' && <RollingStock state={state} summary={summary} transactions={state.transactions} updateInventory={updateInventory} onBack={() => setPage(returnPage.current?.page || 'inventory', { target: returnPage.current?.target })} returnLabel={returnPage.current?.page === 'home' ? 'ホームへ戻る' : returnPage.current && returnPage.current.page !== 'inventory' ? '元の画面へ戻る' : '備蓄へ戻る'} targetLotId={pageTarget} today={currentDay} />}
         {page === 'roadmap' && <PreparednessRoadmap state={state} summary={summary} setState={setState} setPage={setPage} setToast={setToast} targetTaskId={pageTarget} today={currentDay} />}
         {page === 'disasters' && <DisasterPreparedness selectedId={explicitHazard} onSelect={setExplicitHazard} state={state} setState={setState} setToast={setToast} />}
-        {page === 'plan' && <EmergencyPlan hazard={DISASTER_PREPAREDNESS.find((entry) => entry.id === explicitHazard)} draft={emergencyDraft || state.contact} setDraft={setEmergencyDraft} state={state} summary={summary} setState={setState} setToast={setToast} />}
+        {page === 'plan' && <EmergencyPlan onHazard={setExplicitHazard} hazard={DISASTER_PREPAREDNESS.find((entry) => entry.id === explicitHazard)} draft={emergencyDraft || state.contact} setDraft={setEmergencyDraft} state={state} summary={summary} setState={setState} setToast={setToast} />}
         {page === 'learn' && <Learn completed={state.completedTips} setState={setState} />}
         {page === 'power' && <PowerEcosystem plan={state.powerPlan} onChange={(powerPlan) => setState((old) => ({ ...old, powerPlan }))} onBack={() => setPage('home')} />}
       </main>
@@ -522,7 +518,7 @@ function App({ initialState, onStateChange } = {}) {
         else setModal(item);
       }} onReplenish={replenishShortage} />}
       {shareOpen && <ShareQrPanel onClose={() => setShareOpen(false)} setToast={setToast} />}
-      {optionsOpen && <OptionsPanel state={state} setState={setState} onClose={() => setOptionsOpen(false)} setToast={setToast} />}
+      {optionsOpen && <OptionsPanel onQr={()=>{setOptionsOpen(false);setShareOpen(true);}} onData={()=>{setOptionsOpen(false);setPage('inventory',{target:'data'});}} state={state} setState={setState} onClose={() => setOptionsOpen(false)} setToast={setToast} />}
       {!state.onboarding?.completed && <SetupWizard key={`setup-${stateViewRevision}`} state={state} setState={setState} />}
       {toast && <div className="toast" role="status" aria-live="polite"><Check size={18} />{toast}</div>}
     </div>

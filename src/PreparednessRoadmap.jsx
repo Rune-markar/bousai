@@ -1,3 +1,4 @@
+import { FamilyItems } from './FamilyItems.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, Award, Backpack, Box, CalendarDays, Check, ChevronDown, ChevronRight, Lightbulb, RefreshCw, Route, ShieldCheck, Sparkles, Sun, Trophy, Users } from 'lucide-react';
 import PracticalLoadout from './PracticalLoadout.jsx';
@@ -40,7 +41,7 @@ export function EvacuationBags({ state, setState, setToast, setPage, today }) {
   return <section className="wrap page-section evacuation-bags-page">
     <div className="page-title bag-page-title"><div><span className="kicker">EVACUATION BAG PLANNER</span><h1>避難バッグを自動で準備</h1><p>登録済みの備蓄・家族人数・バッグ容量から、持出品の参考案を作ります。</p></div><button type="button" className="secondary-button" onClick={() => setPage('inventory')}><Box />備蓄を確認・追加</button></div>
 
-    <p className="bag-return-warning"><AlertTriangle /><span><b>荷物を取りに危険な場所へ戻らない</b>自宅や経路の安全を確認できない場合は帰宅せず、一時避難バッグで避難を続けてください。</span></p>
+    <FamilyItems state={state} setState={setState} /><p className="bag-return-warning"><AlertTriangle /><span><b>荷物を取りに危険な場所へ戻らない</b>自宅や経路の安全を確認できない場合は帰宅せず、一時避難バッグで避難を続けてください。</span></p>
     <details className="bag-purpose-guide">
       <summary><span><span className="kicker">PURPOSE FIRST</span><b id="bag-purpose-title">2つのバッグの使い分け</b><small>一時避難はすぐ逃げる軽さ、二次避難は安全確認後の生活用品</small></span><span className="disclosure-label">詳しく見る<ChevronDown /></span></summary>
       <div className="bag-purpose-content" role="region" aria-labelledby="bag-purpose-title"><div className="bag-purpose-steps">

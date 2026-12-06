@@ -1,3 +1,4 @@
+import { InventoryDesk } from './InventoryDesk.jsx';
 import { findInventoryLots } from './inventorySearch.js';
 import { expiryLabels, normalizeExpiryKind } from './householdPlan.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -61,7 +62,7 @@ function StockpileDaysPanel({ summary, items = [], household, targetDays = 3, on
   </article>;
 }
 
-export function Inventory({ query, setQuery, categoryKey = null, state, summary, transactions, setModal, updateInventory, setState, setToast, setPage, skillEntryRef, today, onStateReplaced, latestStateRef }) {
+export function Inventory({ openData = false, query, setQuery, categoryKey = null, state, summary, transactions, setModal, updateInventory, setState, setToast, setPage, skillEntryRef, today, onStateReplaced, latestStateRef }) {
   const [consumeItem, setConsumeItem] = useState(null);
   const [calculationOpen, setCalculationOpen] = useState(false);
   const [budgetOpen, setBudgetOpen] = useState(false);
@@ -70,6 +71,7 @@ export function Inventory({ query, setQuery, categoryKey = null, state, summary,
   const [importArmed, setImportArmed] = useState(false);
   const importSnapshotRef = useRef('');
   const importRef = useRef(null);
+  useEffect(() => {if(openData) {const panel=importRef.current?.closest('details');if(panel){panel.open=true;panel.querySelector('summary')?.focus();}}}, [openData]);
   const budgetProjection = useMemo(() => stockpileBudgetProjection(state.inventory, state.household, state.preparedness?.targetDays || 7, state.preparedness?.annualBudget || 0, today), [state.inventory, state.household, state.preparedness?.targetDays, state.preparedness?.annualBudget, today]);
   const budgetDuration = !budgetProjection.costComplete
     ? '単価の確認待ち'
@@ -232,7 +234,7 @@ export function Inventory({ query, setQuery, categoryKey = null, state, summary,
 
   if (!selectedCategory) return <section className="wrap page-section inventory-page inventory-dashboard-page">
     <div className="page-title"><div><span className="kicker">STOCKPILE DASHBOARD</span><h1>わが家の備蓄</h1><p>備蓄全体の状態と、次に対応する品目をここで確認します。</p></div><div className="page-actions"><details className="data-management"><summary><Download />データ管理</summary><div><button className="secondary-button" onClick={exportData}><Download />現在データを保存</button><button className="secondary-button" disabled={!importArmed} title={!importArmed ? '誤復元に備え、先に現在データをファイル保存してください' : undefined} onClick={() => importRef.current?.click()}><Upload />復元</button></div><input ref={importRef} hidden type="file" accept="application/json" onChange={importData} /></details></div></div>
-    <div className="summary-strip inventory-summary-strip"><div><span>主要備蓄の参考日数</span><b>{formatDays(summary.householdStockpileDays ?? summary.survivalDays)}日</b></div><div><span>{state.preparedness?.targetDays || 7}日目標まで</span><b>{budgetProjection.costComplete ? `約¥${budgetProjection.totalCost.toLocaleString()}` : '単価確認中'}</b></div><div><span>年間予算</span><b>{budgetProjection.annualBudget ? `¥${budgetProjection.annualBudget.toLocaleString()}` : '未設定'}</b></div><div className="inventory-summary-actions"><button type="button" aria-label="主要備蓄の参考日数と実物不足を開く" onClick={() => setCalculationOpen(true)}><CircleHelp />日数と不足</button></div></div>
+    <InventoryDesk {...{state,summary,setState,setModal,setPage,today,setToast,query,setQuery}} /><div className="summary-strip inventory-summary-strip"><div><span>主要備蓄の参考日数</span><b>{formatDays(summary.householdStockpileDays ?? summary.survivalDays)}日</b></div><div><span>{state.preparedness?.targetDays || 7}日目標まで</span><b>{budgetProjection.costComplete ? `約¥${budgetProjection.totalCost.toLocaleString()}` : '単価確認中'}</b></div><div><span>年間予算</span><b>{budgetProjection.annualBudget ? `¥${budgetProjection.annualBudget.toLocaleString()}` : '未設定'}</b></div><div className="inventory-summary-actions"><button type="button" aria-label="主要備蓄の参考日数と実物不足を開く" onClick={() => setCalculationOpen(true)}><CircleHelp />日数と不足</button></div></div>
     <div className="inventory-dashboard-workspace">
       <div className="inventory-dashboard-planning">
         <section className="card stockpile-next-actions" aria-labelledby="stockpile-next-actions-title">
@@ -276,7 +278,7 @@ export function Inventory({ query, setQuery, categoryKey = null, state, summary,
       aria-label={skillLauncherLabel}
       onClick={() => setPage('stockpile-skills')}
     >
-      <Route aria-hidden="true" />
+      <Route aria-hidden="true" /> 備蓄スキルツリー
       {(skillClaimableCount > 0 || skillReviewCount > 0) && <span className="stockpile-skill-launcher-alert" aria-hidden="true">!</span>}
     </button>
     <InventoryHistory transactions={transactions} />
@@ -740,7 +742,7 @@ export function ItemModal({ item, initialItem, initialCategory, suggestedQuantit
     {form.category === 'hygiene' && <label className="full"><span>携帯トイレ用品の1単位あたり回数</span><input type="number" min="1" max="10000" step="1" aria-label="携帯トイレ用品の1単位あたり回数" value={form.toiletUsesPerUnit} onChange={(e) => set('toiletUsesPerUnit', e.target.value)} /><small>1箱50回分なら「50」。在庫の単位が「回分」なら1回として数えます。便袋・凝固剤も包装内の対応回数を入力します。</small></label>}
     {form.category === 'food' && <label className="full amount-input"><span>1単位あたりの食料重量（g）</span><input min="0" type="number" value={form.foodWeightG} onChange={(e) => set('foodWeightG', e.target.value)} placeholder="例：アルファ米1食なら100" /><small>在庫数と掛け、1食150g×1日3食で日数を簡易比較します。450gは公的な必要重量ではありません。</small></label>}
     {form.category === 'water' && <div className="form-grid water-purpose-fields"><label><span>水の用途</span><select required value={form.waterPurpose} onChange={(e) => setForm((old) => ({ ...old, waterPurpose: e.target.value, expiryMode: old.expiry ? 'dated' : 'unknown' }))}><option value="" disabled>用途を選んでください</option><option value="drinking-cooking">飲料・調理用（3L換算）</option><option value="utility">生活用水（別枠）</option></select></label><label className="amount-input"><span>1単位あたりの水量（ml）</span><input min="0" type="number" value={form.volumeMl} onChange={(e) => set('volumeMl', e.target.value)} placeholder="例：500mlボトルなら500" /><small>{form.waterPurpose === 'utility' ? 'トイレ・洗濯などの生活用水として別枠表示し、飲料・調理用3Lの日数には加算しません。' : form.waterPurpose === 'drinking-cooking' ? '在庫数と掛け合わせ、飲料・調理用として1人1日3Lの日数を計算します。' : '用途を確認するまで3Lの日数計算には加算しません。'}</small></label></div>}
-    {needsExpiryConfirmation && <fieldset className="essential-expiry-confirmation"><legend>{form.category === 'food' ? '食品の期限確認' : '飲料・調理用水の期限確認'}</legend><label><span>{form.category === 'food' ? '期限日' : '期限または交換日'}</span><input required={!foodWithoutPrintedDate} disabled={foodWithoutPrintedDate} type="date" value={foodWithoutPrintedDate ? '' : form.expiry} onChange={(e) => setForm((old) => ({ ...old, expiry: e.target.value, expiryMode: e.target.value ? 'dated' : 'unknown' }))} /></label>{form.category === 'food' && <label className="expiry-no-date-confirmation"><input type="checkbox" checked={foodWithoutPrintedDate} onChange={(e) => setForm((old) => ({ ...old, expiry: e.target.checked ? '' : old.expiry, expiryMode: e.target.checked ? 'no-date-confirmed' : old.expiry ? 'dated' : 'unknown' }))} /><span>実物に期限表示がない食品であることを確認</span></label>}<small>{form.category === 'food' ? '期限表示がある食品は日付を入力します。表示がない食品だけ、実物確認を選択してください。' : '賞味期限、使用期限、または自分で決めた交換日を入力するまで備蓄日数に加算しません。'}</small></fieldset>}
+    <label>期限の種類<select value={form.expiryKind} onChange={e=>set('expiryKind',e.target.value)}>{Object.entries(expiryLabels).map(([key,label])=><option key={key} value={key}>{key==='unknown'?'種類不明':label}</option>)}</select></label>{needsExpiryConfirmation && <fieldset className="essential-expiry-confirmation"><legend>{form.category === 'food' ? '食品の期限確認' : '飲料・調理用水の期限確認'}</legend><label><span>{form.category === 'food' ? '期限日' : '期限または交換日'}</span><input required={!foodWithoutPrintedDate} disabled={foodWithoutPrintedDate} type="date" value={foodWithoutPrintedDate ? '' : form.expiry} onChange={(e) => setForm((old) => ({ ...old, expiry: e.target.value, expiryMode: e.target.value ? 'dated' : 'unknown' }))} /></label>{form.category === 'food' && <label className="expiry-no-date-confirmation"><input type="checkbox" checked={foodWithoutPrintedDate} onChange={(e) => setForm((old) => ({ ...old, expiry: e.target.checked ? '' : old.expiry, expiryMode: e.target.checked ? 'no-date-confirmed' : old.expiry ? 'dated' : 'unknown' }))} /><span>実物に期限表示がない食品であることを確認</span></label>}<small>{form.category === 'food' ? '期限表示がある食品は日付を入力します。表示がない食品だけ、実物確認を選択してください。' : '賞味期限、使用期限、または自分で決めた交換日を入力するまで備蓄日数に加算しません。'}</small></fieldset>}
     <button className="optional-section-toggle details-toggle" type="button" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}><ClipboardList />詳細設定<span>期限・価格・保管場所など</span><ChevronRight /></button>
     {detailsOpen && <div className="optional-section details-section"><div className="form-grid">{!needsExpiryConfirmation && <label><span>期限{initialItem?.isExpired ? '（確認必須）' : '（任意）'}</span><input required={Boolean(initialItem?.isExpired)} type="date" value={form.expiry} onChange={(e) => setForm((old) => ({ ...old, expiry: e.target.value, expiryMode: e.target.value ? 'dated' : 'unknown' }))} /></label>}<label><span>単価（円）</span><input min="0" type="number" value={form.price} onChange={(e) => set('price', e.target.value)} /></label></div>
       <label className="full"><span>1単位あたりの収納容量（ml・任意）</span><input min="0" type="number" value={form.packingVolumeMl} onChange={(e) => set('packingVolumeMl', e.target.value)} placeholder="未入力ならアプリの内部推定値を使用" /><small>外箱を含む実際の大きさを入力すると、バッグへの自動選定が正確になります。</small></label>

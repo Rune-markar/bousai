@@ -59,7 +59,8 @@ it('distinguishes identical product lots and preserves shared preparation fields
 
 it('津波のチェックから開いた緊急メモに初動を引き継ぎ、別の画面からは共通案内を表示する', () => {
   render(<App initialState={seed()} />);
-  navigate('災害対策');
+  navigate('備えの計画');
+  fireEvent.click(screen.getByRole('button', {name:'災害対策'}));
   fireEvent.click(screen.getByRole('button', { name: /^津波/ }));
   navigate('緊急メモ');
   const flow = screen.getByRole('region', { name: '緊急時に確認する順序' });

@@ -34,3 +34,19 @@
 .inventory-dashboard-active .inventory-history-panel {
   margin-bottom: 6rem;
 }
+.mobile-nav {grid-template-columns:repeat(4,1fr)}
+.inventory-dashboard-active .inventory-dashboard-page {height:auto;display:block;overflow:visible}
+.inventory-dashboard-page > * {margin-block-end:12px}
+.inventory-desk {padding:16px}
+.desk-tools,.desk-columns {display:flex;gap:8px;flex-wrap:wrap;margin-block:10px}
+.desk-tools button,.inventory-desk button,.print-card + button {min-height:44px;padding:6px 12px;border:1px solid #9fb8ad;background:white;border-radius:8px;color:#174436}
+.desk-tools input {flex:1;min-width:150px}
+.desk-columns {display:grid;grid-template-columns:3fr 2fr}
+.desk-columns>div {display:grid;align-content:start;gap:5px;max-height:55vh;overflow:auto}
+.inventory-desk [aria-pressed=true]{background:#e2eee5}
+.live-power-result {display:block;position:sticky;top:0;background:#174436;color:white;padding:10px;z-index:2}
+.print-card {white-space:pre-line}
+@media(max-width:700px){.desk-columns{grid-template-columns:1fr}}
+@media print {body:has(details[open] > .print-card) *{visibility:hidden}body:has(details[open] > .print-card) .print-card,body:has(details[open] > .print-card) .print-card *{visibility:visible}.print-card{position:absolute;inset:0 auto auto 0;width:100%;padding:12mm;background:white}}
+
+.inventory-dashboard-page .stockpile-skill-launcher {position:relative;inset:auto;width:auto;height:44px;display:inline-flex;gap:8px;align-items:center;padding:0 14px;border-radius:10px}

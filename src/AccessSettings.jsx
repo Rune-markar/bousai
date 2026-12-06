@@ -86,7 +86,7 @@ export function SetupWizard({ state, setState }) {
   </div>;
 }
 
-export function OptionsPanel({ state, setState, onClose, setToast }) {
+export function OptionsPanel({ onQr, onData, state, setState, onClose, setToast }) {
   const dialogRef = useRef(null);
   const [household, setHousehold] = useState(state.household);
   useDialogClose(onClose, dialogRef);
@@ -95,7 +95,7 @@ export function OptionsPanel({ state, setState, onClose, setToast }) {
     setToast('家族人数を更新しました');
     onClose();
   };
-  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="modal compact-modal options-panel" role="dialog" aria-modal="true" aria-labelledby="options-title"><div className="modal-title"><div><span className="kicker">OPTIONS</span><h2 id="options-title">オプション</h2></div><button type="button" aria-label="オプションを閉じる" onClick={onClose}><X /></button></div><PasskeyActions onAction={onClose} /><div className="option-household"><div><Users /><span><b>家族人数</b><small>備蓄日数の計算に使用します</small></span></div><div className="setup-stepper"><button data-dialog-autofocus type="button" aria-label="家族人数を1人減らす" disabled={household <= 1} onClick={() => setHousehold((value) => Math.max(1, value - 1))}><Minus /></button><b>{household}<small>人</small></b><button type="button" aria-label="家族人数を1人増やす" disabled={household >= 12} onClick={() => setHousehold((value) => Math.min(12, value + 1))}><Plus /></button></div></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>キャンセル</button><button type="button" className="primary-button" onClick={save}><Check />保存する</button></div></section></div>;
+  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="modal compact-modal options-panel" role="dialog" aria-modal="true" aria-labelledby="options-title"><div className="modal-title"><div><span className="kicker">OPTIONS</span><h2 id="options-title">オプション</h2></div><button type="button" aria-label="オプションを閉じる" onClick={onClose}><X /></button></div><PasskeyActions onAction={onClose} /><div className="option-household"><div><Users /><span><b>家族人数</b><small>備蓄日数の計算に使用します</small></span></div><div className="setup-stepper"><button data-dialog-autofocus type="button" aria-label="家族人数を1人減らす" disabled={household <= 1} onClick={() => setHousehold((value) => Math.max(1, value - 1))}><Minus /></button><b>{household}<small>人</small></b><button type="button" aria-label="家族人数を1人増やす" disabled={household >= 12} onClick={() => setHousehold((value) => Math.min(12, value + 1))}><Plus /></button></div></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>キャンセル</button><button type="button" className="primary-button" onClick={save}><Check />保存する</button></div><p>{APP_ENVIRONMENT.id==='personal'?'保存先：個人アカウント':'保存先：このブラウザ'}</p><button onClick={onQr}>アクセス用QRコードを開く</button><button onClick={onData}>バックアップ・復元</button>{APP_ENVIRONMENT.isDemo && <PersonalAccess />}</section></div>;
 }
 
 export function ShareQrPanel({ onClose, setToast }) {

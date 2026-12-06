@@ -958,7 +958,7 @@ describe('電力設計ページの導線', () => {
     const desktopNavigation = screen.getByRole('navigation', { name: 'メインナビゲーション' });
     expect(within(desktopNavigation).queryByRole('button', { name: '避難バッグ' })).not.toBeInTheDocument();
     expect(within(desktopNavigation).queryByRole('button', { name: '防災力' })).not.toBeInTheDocument();
-    expect(within(desktopNavigation).getByRole('button', { name: 'ホーム' })).toHaveAttribute('aria-current', 'page');
+    expect(within(desktopNavigation).getByRole('button', { name: '備えの計画' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('理想構成の不足品を防災予算計画へ追加し、想定単価を保存できる', async () => {
@@ -997,7 +997,8 @@ describe('電力設計ページの導線', () => {
     expect(within(roadmap).getAllByRole('button', { name: /命を守る土台|72時間をしのぐ|避難を二層化|一週間を継続|電力と通信を自立|復旧力を育てる/ })).toHaveLength(6);
     expect(within(roadmap).getAllByRole('listitem')).toHaveLength(6);
 
-    fireEvent.click(within(desktopNavigation).getByRole('button', { name: '知る' }));
+    fireEvent.click(within(desktopNavigation).getByRole('button', { name: '備えの計画' }));
+    fireEvent.click(screen.getByRole('button', { name: '知る' }));
     const prepare = screen.getByText('事前に整える').closest('details');
     expect(prepare).not.toHaveAttribute('open');
     fireEvent.click(prepare.querySelector('summary'));
@@ -1008,7 +1009,8 @@ describe('電力設計ページの導線', () => {
   it('災害ごとの個別対策を確認し、地震の家具固定を保存できる', () => {
     render(<App />);
     const desktopNavigation = screen.getByRole('navigation', { name: 'メインナビゲーション' });
-    fireEvent.click(within(desktopNavigation).getByRole('button', { name: '災害対策' }));
+    fireEvent.click(within(desktopNavigation).getByRole('button', { name: '備えの計画' }));
+    fireEvent.click(screen.getByRole('button', { name: '災害対策' }));
 
     expect(window.location.hash).toBe('#/disasters');
     expect(screen.getByRole('heading', { name: '災害ごとの個別対策' })).toBeInTheDocument();
@@ -1339,15 +1341,15 @@ describe('電力設計ページの導線', () => {
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '緊急メモ' }));
     const flow = screen.getByRole('region', { name: '緊急時に確認する順序' });
     const readout = screen.getByRole('region', { name: '登録済みの緊急連絡情報' });
-    const actionPlan = screen.getByText('備蓄と連絡の72時間計画').closest('details');
+    expect(screen.queryByText('備蓄と連絡の72時間計画')).not.toBeInTheDocument();
     const editor = screen.getByText('緊急メモを編集する').closest('details');
     expect(within(flow).getByText('身の安全を確保')).toBeInTheDocument();
     expect(within(flow).getByRole('link', { name: '気象庁 防災情報' })).toBeInTheDocument();
     expect(within(flow).getByText('危険なら安全な場所へ')).toBeInTheDocument();
     expect(within(flow).getByText('家族へ連絡')).toBeInTheDocument();
-    expect(flow.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(readout.compareDocumentPosition(actionPlan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(actionPlan.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(readout.compareDocumentPosition(flow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(readout.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('72時間と携帯トイレ1週間の目安を関連箇所の補足で確認できる', () => {
@@ -1363,6 +1365,7 @@ describe('電力設計ページの導線', () => {
 
     const desktopNavigation = screen.getByRole('navigation', { name: 'メインナビゲーション' });
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '緊急メモ' }));
+    fireEvent.click(within(desktopNavigation).getByRole('button', {name:'備えの計画'}));
     fireEvent.click(screen.getByText('備蓄と連絡の72時間計画').closest('summary'));
     fireEvent.click(screen.getByRole('button', { name: '72時間と家庭備蓄の説明' }));
     dialog = screen.getByRole('dialog', { name: '命をつなぐ72時間' });
