@@ -1,3 +1,4 @@
+import { normalizeDestinations, normalizeExpiryKind, normalizeFamilyItems } from './householdPlan.js';
 import { CATEGORY_META, createInitialInventory, daysFromNow, isValidLocalDate, localDateKey, MAX_STOCKPILE_TARGET_DAYS, normalizeStockpileTargetDays, uid } from './domain.js';
 import { createDefaultPowerPlan, normalizePowerPlan } from './power.js';
 import { parseWeightGrams } from '../shared/productLookup.mjs';
@@ -11,7 +12,7 @@ export function configureAccountStorage(userId) {
   RECOVERY_KEY_PREFIX = `${STORAGE_KEY}-recovery`;
 }
 
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 
 const PRODUCT_LOT_SCHEMA_VERSION = 15;
 
@@ -49,6 +50,7 @@ function normalizeTransaction(entry, index) {
     note: safeText(entry.note),
     reason: safeText(entry.reason),
     source: safeText(entry.source),
+    ...(entry.source === 'shopping' ? { purchaseTotal: Math.max(0, finiteNumber(entry.purchaseTotal)) } : {}),
     at: safeText(entry.at),
   };
 }
@@ -203,6 +205,7 @@ export function normalizeInventoryItem(item = {}, index = 0) {
     price: Math.max(0, finiteNumber(source.price)),
     expiry,
     expiryMode,
+    expiryKind: expiry ? normalizeExpiryKind(source.expiryKind) : 'unknown',
     note: String(source.note || ''),
     barcode,
     brand: String(source.brand || ''),
@@ -237,9 +240,9 @@ export function createDefaultState() {
     // would otherwise be mistaken for verified stock and unlock achievements.
     inventory: [],
     household: 2,
-    contact: { name: '家族の緊急メモ', phone: '', shelter: '', note: '災害用伝言ダイヤル 171' },
+    contact: { name: '家族の緊急メモ', meetingPlace: '', destinations: {}, phone: '', shelter: '', note: '災害用伝言ダイヤル 171' },
     completedTips: [],
-    preparedness: { completed: [], medicineNotNeeded: null, loadouts: {}, bagSettings: {}, bagPurchasePlan: [], disasterChecks: {}, taskVerifications: {}, stockpileSkillClaims: [], targetDays: 7, annualBudget: 0, updatedAt: '' },
+    preparedness: { familyItems: [], completed: [], medicineNotNeeded: null, loadouts: {}, bagSettings: {}, bagPurchasePlan: [], disasterChecks: {}, taskVerifications: {}, stockpileSkillClaims: [], targetDays: 7, annualBudget: 0, updatedAt: '' },
     transactions: [],
     lastVisitAt: '',
     selectedCharacter: 'hikari',
@@ -320,6 +323,8 @@ export function normalizeState(input) {
     household: Math.round(boundedNumber(input.household, 1, 12, fallback.household)),
     contact: {
       name: String(contact.name || fallback.contact.name),
+      meetingPlace: String(contact.meetingPlace || ''),
+      destinations: normalizeDestinations(contact.destinations),
       phone: String(contact.phone || ''),
       shelter: sourceSchemaVersion < PRODUCT_LOT_SCHEMA_VERSION && contact.shelter === LEGACY_SHELTER_PLACEHOLDER ? '' : String(contact.shelter || ''),
       note: String(contact.note || ''),
@@ -337,6 +342,7 @@ export function normalizeState(input) {
         customIdealIds: [...new Set((Array.isArray(value.customIdealIds) ? value.customIdealIds : []).filter((item) => typeof item === 'string' && item.trim()))],
         customCapacityL: Math.min(100, Math.max(1, Number(value.customCapacityL) || 20)),
       }])),
+      familyItems: normalizeFamilyItems(input.preparedness?.familyItems),
       bagPurchasePlan: [...new Map((Array.isArray(input.preparedness?.bagPurchasePlan) ? input.preparedness.bagPurchasePlan : [])
         .filter((entry) => entry && typeof entry === 'object' && typeof entry.taskId === 'string' && typeof entry.itemId === 'string')
         .map((entry) => [`${entry.taskId}:${entry.itemId}`, {

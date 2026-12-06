@@ -1,18 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Check, ChevronRight, CloudRain, Flame, House, Mountain, ShieldCheck, Snowflake, Waves } from 'lucide-react';
 import { DISASTER_PREPAREDNESS, disasterCompletion, toggleDisasterTask } from './disasterPreparedness.js';
 
 const icons = { house: House, rain: CloudRain, waves: Waves, flame: Flame, mountain: Mountain, snow: Snowflake };
 
-export default function DisasterPreparedness({ state, setState, setToast }) {
-  const [selectedId, setSelectedId] = useState('earthquake');
+export default function DisasterPreparedness({ state, setState, setToast, selectedId, onSelect }) {
   const selected = DISASTER_PREPAREDNESS.find((item) => item.id === selectedId) || DISASTER_PREPAREDNESS[0];
   const checks = state.preparedness?.disasterChecks || {};
   const progress = useMemo(() => disasterCompletion(checks, selected), [checks, selected]);
   const toggle = (taskId) => {
-    const nextChecks = toggleDisasterTask(checks, selected.id, taskId);
-    const nextProgress = disasterCompletion(nextChecks, selected);
-    setState((old) => ({ ...old, preparedness: { ...old.preparedness, disasterChecks: nextChecks, updatedAt: new Date().toISOString() } }));
+    const nextProgress = disasterCompletion(toggleDisasterTask(checks, selected.id, taskId), selected);
+    setState((old) => ({
+      ...old, preparedness: {
+        ...old.preparedness,
+        disasterChecks: toggleDisasterTask(old.preparedness?.disasterChecks, selected.id, taskId),
+        updatedAt: new Date().toISOString(),
+      },
+    }));
     setToast(nextProgress.done === nextProgress.total ? `${selected.name}への事前対策が完了しました` : '確認状況を保存しました');
   };
   const SelectedIcon = icons[selected.icon];
@@ -24,7 +28,7 @@ export default function DisasterPreparedness({ state, setState, setToast }) {
       {DISASTER_PREPAREDNESS.map((disaster) => {
         const Icon = icons[disaster.icon];
         const itemProgress = disasterCompletion(checks, disaster);
-        return <button type="button" className={`${disaster.theme}${selected.id === disaster.id ? ' active' : ''}`} aria-current={selected.id === disaster.id ? 'true' : undefined} onClick={() => setSelectedId(disaster.id)} key={disaster.id}><span><Icon /></span><b>{disaster.name}</b><small>{itemProgress.done} / {itemProgress.total}</small><i><u style={{ width: `${itemProgress.percent}%` }} /></i></button>;
+        return <button type="button" className={`${disaster.theme}${selected.id === disaster.id ? ' active' : ''}`} aria-current={selected.id === disaster.id ? 'true' : undefined} onClick={() => onSelect(disaster.id)} key={disaster.id}><span><Icon /></span><b>{disaster.name}</b><small>{itemProgress.done} / {itemProgress.total}</small><i><u style={{ width: `${itemProgress.percent}%` }} /></i></button>;
       })}
     </nav>
 

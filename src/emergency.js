@@ -21,7 +21,7 @@ export const DISASTER_SCENARIOS = [
 
 export function generateEmergencyPlan(state, summary) {
   const toiletDays = Math.floor(Math.max(0, Number(summary.toiletDays) || 0));
-  const contactReady = Boolean(String(state.contact?.shelter || '').trim() && String(state.contact?.phone || '').trim() && String(state.contact?.note || '').trim());
+  const contactReady = Boolean(String(state.contact?.meetingPlace || state.contact?.shelter || '').trim() && String(state.contact?.phone || '').trim() && String(state.contact?.note || '').trim());
   const formatDays = (value) => (Math.floor(Math.max(0, Number(value) || 0) * 10) / 10).toFixed(1);
   const foodDays = Math.max(0, Number(summary.foodDays) || 0);
   const gaps = [];

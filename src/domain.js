@@ -197,12 +197,12 @@ export function itemStats(item, today = new Date()) {
     ratio,
     replenishmentCost: needsVerification ? 0 : shortage * Math.max(Number(item.price) || 0, 0),
     daysToExpiry,
-    isExpiring: !needsVerification && daysToExpiry !== null && daysToExpiry <= 30,
+    isExpiring: quantity > 0 && !needsVerification && daysToExpiry !== null && daysToExpiry <= 30,
     isExpired,
     daysToCheck,
     isCheckDue: !needsVerification && daysToCheck !== null && daysToCheck <= 0,
     daysToRotationReminder,
-    isRotationReminderDue: !needsVerification && daysToRotationReminder !== null && daysToRotationReminder <= 0,
+    isRotationReminderDue: quantity > 0 && !needsVerification && daysToRotationReminder !== null && daysToRotationReminder <= 0,
     priority: needsVerification || isExpired || (usableQuantity === 0 && target > 0) ? 'high' : ratio < 0.5 || (daysToExpiry !== null && daysToExpiry <= 7) ? 'medium' : shortage > 0 || (daysToExpiry !== null && daysToExpiry <= 30) || (daysToCheck !== null && daysToCheck <= 0) || (daysToRotationReminder !== null && daysToRotationReminder <= 0) ? 'low' : 'ok',
   };
 }

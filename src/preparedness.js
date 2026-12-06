@@ -131,6 +131,19 @@ export function targetRequirement(days = 7) {
   return TARGET_REQUIREMENTS.find((requirement) => normalizedDays <= requirement.maxDays) || TARGET_REQUIREMENTS.at(-1);
 }
 
+const residenceChecks = ['furniture-brace', 'safe-layout', 'glass', 'bedside'];
+
+export function relatedDisasterChecks(state, taskId) {
+  const checks = state.preparedness?.disasterChecks || {};
+  const related = taskId === 'furniture'
+    ? residenceChecks.map((id) => ['earthquake', id])
+    : taskId === 'hazard-map' ? [['typhoon-flood', 'hazard-map'], ['tsunami', 'hazard-zone'], ['landslide', 'hazard-zone']] : [];
+  return {
+    total: related.length,
+    done: related.filter(([hazard, id]) => checks[hazard]?.includes(id)).length,
+  };
+}
+
 export function getAutomaticTaskIds(state, inventorySummary) {
   const contact = state.contact || {};
   const checks = {
@@ -139,9 +152,12 @@ export function getAutomaticTaskIds(state, inventorySummary) {
     food3: inventorySummary.foodDays >= 3,
     toilet3: inventorySummary.toiletDays >= 3,
     toilet7: inventorySummary.toiletDays >= 7,
-    contactReady: Boolean(String(contact.shelter || '').trim() && String(contact.phone || '').trim() && String(contact.note || '').trim()),
+    contactReady: Boolean(String(contact.meetingPlace || contact.shelter || '').trim() && String(contact.phone || '').trim() && String(contact.note || '').trim()),
   };
-  return new Set(ALL_PREPAREDNESS_TASKS.filter((task) => task.auto && checks[task.auto]).map((task) => task.id));
+  const automatic = new Set(ALL_PREPAREDNESS_TASKS.filter((task) => task.auto && checks[task.auto]).map((task) => task.id));
+  const residence = relatedDisasterChecks(state, 'furniture');
+  if (residence.done === residence.total) automatic.add('furniture');
+  return automatic;
 }
 
 export function preparednessProgress(state, inventorySummary) {
@@ -216,7 +232,7 @@ export function defensePower(state, inventorySummary) {
 export function essentialPreparednessGates(state, inventorySummary) {
   const completed = validPersistedCompletionIds(state);
   const contact = state.contact || {};
-  const shelterReady = Boolean(String(contact.shelter || '').trim());
+  const shelterReady = Boolean(String(contact.shelter || '').trim()) || Object.values(contact.destinations || {}).some((places) => places.length > 0);
   const hazardReady = completed.has('hazard-map');
   const contactReady = Boolean(String(contact.phone || '').trim() && String(contact.note || '').trim());
   const lightReady = hasVerifiedEmergencyLight(state);
@@ -224,9 +240,10 @@ export function essentialPreparednessGates(state, inventorySummary) {
   const foodCompositionReady = completed.has('food-fit');
   const foodReady = foodQuantityReady && foodCompositionReady;
   const formatDays = (value) => `${Math.floor(Math.max(0, Number(value) || 0) * 10) / 10}日分`;
+  if (getAutomaticTaskIds(state, inventorySummary).has('furniture')) completed.add('furniture');
   const gates = [
     { key: 'home', label: '住まいの安全', detail: '寝室と避難路', statusLabel: completed.has('furniture') ? '実地確認済み' : '家具・出口を確認', complete: completed.has('furniture'), page: 'roadmap' },
-    { key: 'risk', label: '危険と避難先', detail: shelterReady ? String(contact.shelter) : '災害別の候補', statusLabel: hazardReady && shelterReady ? '確認済み' : hazardReady ? '避難先を登録' : 'ハザードを確認', complete: hazardReady && shelterReady, page: hazardReady ? 'plan' : 'roadmap' },
+    { key: 'risk', label: '危険と避難先', detail: contact.shelter || (shelterReady ? '災害別の候補を登録済み' : '災害別の候補'), statusLabel: hazardReady && shelterReady ? '確認済み' : hazardReady ? '避難先を登録' : 'ハザードを確認', complete: hazardReady && shelterReady, page: hazardReady ? 'plan' : 'roadmap' },
     { key: 'contact', label: '家族の連絡', detail: '電話・集合ルール', statusLabel: contactReady ? '確認済み' : '連絡方法を登録', complete: contactReady, page: 'plan' },
     { key: 'medicine', label: '薬・健康情報', detail: '常用薬と処方情報', statusLabel: completed.has('medicine') ? '実物確認済み' : '実物を確認', complete: completed.has('medicine'), page: 'roadmap' },
     { key: 'water', label: '飲料・調理用水', detail: '最低3日分', statusLabel: formatDays(inventorySummary.waterDays), complete: inventorySummary.waterDays >= 3, page: 'inventory' },

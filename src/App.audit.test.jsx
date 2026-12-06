@@ -56,3 +56,16 @@ it('distinguishes identical product lots and preserves shared preparation fields
   expect(saved.inventory.every((item) => item.foodPreparation === 'ready')).toBe(true);
   expect(saved.inventory.map((item) => item.expiry)).toEqual(['2028-09-05', '2029-09-05']);
 });
+
+it('津波のチェックから開いた緊急メモに初動を引き継ぎ、別の画面からは共通案内を表示する', () => {
+  render(<App initialState={seed()} />);
+  navigate('災害対策');
+  fireEvent.click(screen.getByRole('button', { name: /^津波/ }));
+  navigate('緊急メモ');
+  const flow = screen.getByRole('region', { name: '緊急時に確認する順序' });
+  expect(flow).toHaveTextContent('津波：強い揺れや長い揺れ');
+  expect(flow).toHaveTextContent('津波の登録候補：未登録');
+  navigate('ホーム');
+  navigate('緊急メモ');
+  expect(screen.getByRole('region', { name: '緊急時に確認する順序' })).toHaveTextContent('今いる場所で身の安全を確保し、災害の種類を確認');
+});

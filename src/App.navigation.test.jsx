@@ -348,8 +348,8 @@ describe('電力設計ページの導線', () => {
     expect(within(dialog).getByText('携帯トイレ')).toBeInTheDocument();
     expect(within(dialog).queryByText('今すぐ対応するお知らせはありません')).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: /飲料・調理用水/ }));
-    expect(window.location.hash).toBe('#/inventory');
-    expect(screen.getByRole('heading', { name: 'わが家の備蓄' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/inventory-category/water');
+    expect(screen.getByRole('heading', { name: '水分の備蓄' })).toBeInTheDocument();
   });
 
   it('主要備蓄が確認待ちの間は補充を促さず、先に実物確認を案内する', () => {
@@ -604,7 +604,7 @@ describe('電力設計ページの導線', () => {
     expect(screen.getByRole('button', { name: '自宅の備蓄情報を開く' })).toHaveAccessibleDescription(/生活継続の目安 0\.0日分/);
     fireEvent.click(within(next).getByRole('button', { name: '備蓄を登録' }));
     expect(window.location.hash).toBe('#/inventory');
-    expect(screen.getByRole('button', { name: '備蓄品を追加' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '備蓄品を追加' })).toBeInTheDocument();
   });
 
   it('数量不足を買い足す前に、確認待ちの備蓄内容へ案内する', () => {
@@ -629,7 +629,8 @@ describe('電力設計ページの導線', () => {
     expect(within(expiry).getByText('1品')).toBeInTheDocument();
     expect(within(expiry).getByText('実物と登録内容を確認')).toBeVisible();
     fireEvent.click(expiry);
-    expect(window.location.hash).toBe('#/inventory');
+    expect(window.location.hash).toBe('#/rolling');
+    expect(window.history.state.sonaeTarget).toBe('rice');
   });
 
   it('内容量を計算できない備蓄があると生活継続日数の注意を備蓄カード内に表示する', () => {
@@ -1185,7 +1186,7 @@ describe('電力設計ページの導線', () => {
     }));
   });
 
-  it('備蓄カードから期限切れロットを減らす場合も廃棄理由を固定する', async () => {
+  it('備蓄カードから期限切れロットを減らす場合は廃棄を初期選択する', async () => {
     const saved = createSeededState();
     saved.onboarding = { completed: true, completedAt: '2026-08-17T00:00:00.000Z' };
     saved.inventory = [{
@@ -1203,9 +1204,9 @@ describe('電力設計ページの導線', () => {
     fireEvent.click(screen.getByRole('button', { name: /カード上の期限切れ飲料水.*を消費・廃棄/ }));
 
     const dialog = screen.getByRole('dialog', { name: 'カード上の期限切れ飲料水を記録' });
-    expect(within(dialog).getByLabelText('理由')).toBeDisabled();
+    expect(within(dialog).getByLabelText('理由')).toBeEnabled();
     expect(within(dialog).getByLabelText('理由')).toHaveValue('期限切れ・廃棄');
-    expect(within(dialog).getByText(/食べた記録にせず/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/実物を処理した結果を記録/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: '廃棄として記録する' }));
 
     expect(screen.getByRole('status')).toHaveTextContent('1本を記録しました');
@@ -1240,7 +1241,7 @@ describe('電力設計ページの導線', () => {
     });
 
     dialog = screen.getByRole('dialog', { name: '日付境界の保存食を記録' });
-    expect(within(dialog).getByLabelText('理由')).toBeDisabled();
+    expect(within(dialog).getByLabelText('理由')).toBeEnabled();
     expect(within(dialog).getByLabelText('理由')).toHaveValue('期限切れ・廃棄');
     fireEvent.click(within(dialog).getByRole('button', { name: '廃棄として記録する' }));
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).transactions[0]).toMatchObject({ type: 'discard', reason: '期限切れ・廃棄' });

@@ -9,7 +9,7 @@ describe('state migration', () => {
     expect(state.onboarding.completed).toBe(true);
     expect(state.inventory[0]).toMatchObject({ id: 'old', name: '水', quantity: 2 });
     expect(state.inventory[0].productId).toBe('legacy:old');
-    expect(state.preparedness).toEqual({ completed: [], medicineNotNeeded: null, loadouts: {}, bagSettings: {}, bagPurchasePlan: [], disasterChecks: {}, taskVerifications: {}, stockpileSkillClaims: [], targetDays: 7, annualBudget: 0, updatedAt: '' });
+    expect(state.preparedness).toEqual({ familyItems: [], completed: [], medicineNotNeeded: null, loadouts: {}, bagSettings: {}, bagPurchasePlan: [], disasterChecks: {}, taskVerifications: {}, stockpileSkillClaims: [], targetDays: 7, annualBudget: 0, updatedAt: '' });
     expect(state.inventory[0].packingVolumeMl).toBe(0);
     expect(state.inventory[0].foodWeightG).toBe(0);
     expect(state.inventory[0]).toMatchObject({ waterPurpose: 'needs-review', verificationStatus: 'needs-review', verificationReason: 'ambiguous-water' });

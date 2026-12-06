@@ -25,3 +25,12 @@
     height: calc(100dvh - 67px);
   }
 }
+
+/* The demo account notice and inventory history may extend past the viewport. */
+.inventory-dashboard-active main {
+  overflow-y: auto;
+  scroll-padding-bottom: 6rem;
+}
+.inventory-dashboard-active .inventory-history-panel {
+  margin-bottom: 6rem;
+}
