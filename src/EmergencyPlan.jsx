@@ -35,12 +35,12 @@ export function EmergencyPlan({ planning, onHazard, hazard, state, summary, setS
     <div className="emergency-banner"><ShieldCheck /><div><b>緊急時は安全確保と公的情報が最優先</b><span>このアプリは警報を配信しません。現在地の状況と自治体の指示を優先してください。</span></div></div>
     <label>災害を選択<select value={hazard?.id||''} onChange={e=>onHazard(e.target.value||null)}><option value="">共通の初動</option>{DISASTER_PREPAREDNESS.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
     <p><a href="https://www.jma.go.jp/bosai/">気象庁 防災情報</a> ／ {shelterDescription}</p>
+    <div className="emergency-columns">
     <section className="emergency-readout" aria-label="登録済みの緊急連絡情報">
       <article><MapPin /><span>避難・集合場所</span><b>{state.contact.meetingPlace || state.contact.shelter || '未登録'}</b></article>
       <article><Phone /><span>緊急連絡先</span>{state.contact.phone ? <a href={`tel:${state.contact.phone.replace(/[^\d+]/g, '')}`}>{state.contact.phone}</a> : <b className="missing">未登録</b>}</article>
       <article><ClipboardList /><span>家族への伝言・連絡ルール</span><b>{state.contact.note || '未登録'}</b></article>
     </section>
-    <EmergencyCard contact={state.contact}/>
     <section className="emergency-action-flow" aria-label="緊急時に確認する順序">
       <article><span>1</span><div><small>今いる場所</small><b>身の安全を確保</b><p>{hazard ? `${hazard.name}：${hazard.immediate[0]}` : plan.immediate[0]}</p></div></article>
       <article><span>2</span><div><small>最新情報</small><b>公的情報を確認</b><p><a href="https://www.jma.go.jp/bosai/" target="_blank" rel="noreferrer">気象庁 防災情報</a><a href="https://www.bousai.go.jp/" target="_blank" rel="noreferrer">内閣府 防災情報</a></p></div></article>
@@ -48,6 +48,8 @@ export function EmergencyPlan({ planning, onHazard, hazard, state, summary, setS
       <article><span>4</span><div><small>安全確保後</small><b>家族へ連絡</b><p>{state.contact.phone || state.contact.note || '連絡先・連絡ルールが未登録です'}</p></div></article>
     </section>
 
+    </div>
+    <EmergencyCard contact={state.contact}/>
     <details className="emergency-editor"><summary><span><Pencil /><b>緊急メモを編集する</b>{dirty && <span>未保存・画面移動後も草稿を保持</span>}<small>集合場所・連絡先・家族ルールを変更</small></span><ChevronRight /></summary><form className="card plan-form" onSubmit={(e) => { e.preventDefault(); setState((old) => ({ ...old, contact: draft })); setToast('緊急メモを端末に保存しました'); }}>
       <EmergencyFields draft={draft} set={set}/><label><span><Users />メモの名前</span><input value={draft.name} onChange={(e) => set('name', e.target.value)} /></label>
       <label><span><MapPin />避難・集合場所</span><input value={draft.shelter} onChange={(e) => set('shelter', e.target.value)} placeholder="例：〇〇小学校 体育館" /></label>
