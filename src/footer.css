@@ -55,3 +55,10 @@
   .emergency-columns .emergency-readout {grid-template-columns:1fr}
   .emergency-columns .emergency-action-flow {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+@media print {
+  body:has(details[open] > .print-card) :has(details[open] > .print-card),
+  body:has(details[open] > .print-card) details[open]:has(> .print-card) {display:contents}
+  body:has(details[open] > .print-card) :not(:has(.print-card),.print-card,.print-card *) {display:none!important}
+  body:has(details[open] > .print-card), html:has(details[open] > .print-card) {height:auto;min-height:0;overflow:visible}
+  body:has(details[open] > .print-card) .print-card {position:static;width:auto}
+}
