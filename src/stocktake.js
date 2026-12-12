@@ -1,4 +1,4 @@
-import { isValidLocalDate, redistributeProductTargets } from './domain.js';
+import { allocateInventoryTargets, isValidLocalDate } from './domain.js';
 import { createTransaction } from './state.js';
 
 // A count references the snapshot the household actually inspected. A saved
@@ -22,10 +22,7 @@ export function applyStocktake(state, counts, today) {
     products.add(lot.productId);
     transactions.push(createTransaction('verify', lot, count.quantity - lot.quantity, '保管場所で数量を確認', { source: 'stocktake' }));
   }
-  let inventory = state.inventory.map((lot) => replacements.get(lot.id) || lot);
-  for (const id of products) {
-    const target = state.inventory.filter((lot) => lot.productId === id).reduce((sum, lot) => sum + lot.target, 0);
-    inventory = redistributeProductTargets(inventory, id, target, today);
-  }
+  const updated = state.inventory.map((lot) => replacements.get(lot.id) || lot);
+  const inventory = allocateInventoryTargets(updated, today, products);
   return { ...state, inventory, transactions: [...transactions, ...state.transactions].slice(0, 500) };
 }

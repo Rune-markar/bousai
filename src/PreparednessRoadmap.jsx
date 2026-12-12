@@ -262,8 +262,8 @@ const formatSkillProgress = (node, model) => {
   return `期限切れ・登録内容の確認待ちを除いたデータで ${current}日分 / 条件 ${target}日分${basis ? `。${basis}` : ''}${foodCaveat}`;
 };
 
-export function StockpileSkillsPage({ state, setState, setToast, onClose, today }) {
-  const model = useMemo(() => buildStockpileSkillTree(state, { today }), [state, today]);
+export function StockpileSkillsPage({ state, summary, setState, setToast, onClose, today }) {
+  const model = useMemo(() => buildStockpileSkillTree(state, { today, summary }), [state, today, summary]);
   const nodes = useMemo(() => model.nodes.map((node) => ({
     ...node,
     parents: node.parentIds,

@@ -155,7 +155,7 @@ const evaluateCriterion = (criterion, context) => {
 export function buildStockpileSkillTree(state = {}, options = {}) {
   const today = resolveDate(options);
   const inventory = Array.isArray(state.inventory) ? state.inventory : [];
-  const summary = inventorySummary(inventory, state.household, today);
+  const summary = options.summary ?? inventorySummary(inventory, state.household, today);
   const allSafety = essentialPreparednessGates(state, summary);
   const safetyGateKeys = new Set(STOCKPILE_SKILL_SAFETY_GATE_KEYS);
   const safetyGates = allSafety.gates.filter((gate) => safetyGateKeys.has(gate.key));

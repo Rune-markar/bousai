@@ -46,6 +46,22 @@ describe('家庭の備えと在庫', () => {
     expect(() => applyStocktake(state, [count, { ...count, id: 'gone' }], today)).toThrow();
     expect(state.inventory[0].quantity).toBe(1);
   });
+  it('棚卸しした商品ごとに別の保管場所も含めて目標を再配分する', () => {
+    const state = withLots(
+      lot({ quantity: 4 }),
+      lot({ id: 'lot-b', productId: 'manual:b', quantity: 3, target: 3 }),
+      lot({ id: 'spare', location: '台所', quantity: 3, target: 0, expiry: '2027-01-01' }),
+      lot({ id: 'other', productId: 'manual:c', target: 7 }),
+    );
+    const counts = state.inventory.slice(0, 2).map(({ id, productId, quantity, location }) => ({
+      id, productId, previous: quantity, location, quantity: 1,
+    }));
+    const result = applyStocktake(state, counts, today);
+    expect(result.inventory.map((item) => item.target)).toEqual([1, 3, 3, 7]);
+    expect(result.inventory[3]).toBe(state.inventory[3]);
+    expect(result.transactions.map((entry) => entry.quantityDelta)).toEqual([-3, -2]);
+    expect(state.inventory.map((item) => item.target)).toEqual([4, 3, 0, 7]);
+  });
   it('同じ商品への買い足し候補を集約し、購入後に期限別ロット・履歴・依頼を同時に更新する', () => {
     const stock = lot();
     const state = withLots(stock);

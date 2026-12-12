@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { shoppingCandidates } from './shopping.js';
 import { applyStocktake } from './stocktake.js';
 import { findInventoryLots } from './inventorySearch.js';
@@ -19,7 +19,13 @@ export function InventoryDesk({
   const [selected, select] = useState('');
   const [place, setPlace] = useState('');
   const [counts, setCounts] = useState({});
-  const rows = findInventoryLots(summary.rows, { query });
+  const descriptions = useMemo(() => new Map(), [summary.rows]);
+  const rows = useMemo(() => tab === '在庫'
+    ? findInventoryLots(summary.rows, { query }, descriptions)
+    : [], [tab, summary.rows, query, descriptions]);
+  const purchases = useMemo(() => tab === '買い物'
+    ? shoppingCandidates(state, summary)
+    : [], [tab, state, summary]);
   const lot = rows.find((r) => r.id === selected) || rows[0];
   function count(row, value) {
     setCounts((old) => ({
@@ -101,7 +107,7 @@ export function InventoryDesk({
       )}
       {tab === '買い物' && (
         <div>
-          {shoppingCandidates(state, summary).map((r) => (
+          {purchases.map((r) => (
             <p key={r.key}>
               {r.name}　{r.quantity}
               {r.unit}　{r.reasons.join('・')}{' '}
@@ -125,7 +131,7 @@ export function InventoryDesk({
               </button>
             </p>
           ))}
-          {!shoppingCandidates(state, summary).length && '購入候補はありません'}
+          {!purchases.length && '購入候補はありません'}
         </div>
       )}
       {tab === '棚卸し' && (

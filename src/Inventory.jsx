@@ -1,9 +1,9 @@
 import { InventoryDesk } from './InventoryDesk.jsx';
 import { findInventoryLots } from './inventorySearch.js';
 import { expiryLabels, normalizeExpiryKind } from './householdPlan.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, ChevronRight, CircleHelp, ClipboardList, Droplets, Flame, Heart, Download, History, Minus, PackagePlus, Pencil, Plus, QrCode, RefreshCw, Route, Search, ShoppingBasket, Sparkles, Trash2, Upload, Users, X, Zap } from 'lucide-react';
-import { CATEGORY_META, consumeByRotation, FIRST_GOAL_CATEGORY_PRIORITY, FOOD_GRAMS_PER_PERSON_DAY, localDateKey, redistributeProductTargets, stockpileBudgetProjection, stockpileUnitNeeds, transactionInsights, WATER_ML_PER_PERSON_DAY } from './domain.js';
+import { applyAnnualBudget, CATEGORY_META, consumeByRotation, FOOD_GRAMS_PER_PERSON_DAY, localDateKey, redistributeProductTargets, stockpileBudgetProjection, stockpileUnitNeeds, transactionInsights, WATER_ML_PER_PERSON_DAY } from './domain.js';
 import BarcodeScanner from './BarcodeScanner.jsx';
 import { createTransaction, parseStateData, storeRecoveryBackup } from './state.js';
 import { defensePower } from './preparedness.js';
@@ -72,8 +72,14 @@ export function Inventory({ openData = false, query, setQuery, categoryKey = nul
   const importSnapshotRef = useRef('');
   const importRef = useRef(null);
   useEffect(() => {if(openData) {const panel=importRef.current?.closest('details');if(panel){panel.open=true;panel.querySelector('summary')?.focus();}}}, [openData]);
-  const budgetProjection = useMemo(() => stockpileBudgetProjection(state.inventory, state.household, state.preparedness?.targetDays || 7, state.preparedness?.annualBudget || 0, today), [state.inventory, state.household, state.preparedness?.targetDays, state.preparedness?.annualBudget, today]);
-  const budgetDuration = !budgetProjection.costComplete
+  const isCategoryPage = Object.hasOwn(CATEGORY_META, categoryKey);
+  const targetDays = state.preparedness?.targetDays || 7;
+  const annualBudget = state.preparedness?.annualBudget || 0;
+  const budgetProjection = useMemo(() => {
+    if (isCategoryPage) return null;
+    return stockpileBudgetProjection(state.inventory, state.household, targetDays, annualBudget, today);
+  }, [isCategoryPage, state.inventory, state.household, targetDays, annualBudget, today]);
+  const budgetDuration = !budgetProjection?.costComplete
     ? '単価の確認待ち'
     : budgetProjection.months === null
       ? '予算を設定して算出'
@@ -84,14 +90,14 @@ export function Inventory({ openData = false, query, setQuery, categoryKey = nul
           : `約${(budgetProjection.months / 12).toFixed(1)}年で到達`;
   const bagPurchaseCount = state.preparedness?.bagPurchasePlan?.length || 0;
   const nextRotation = summary.rotationQueue[0];
-  const stockpileSkills = useMemo(() => buildStockpileSkillTree(state, { today }), [state, today]);
+  const stockpileSkills = useMemo(() => isCategoryPage ? null : buildStockpileSkillTree(state, { today, summary }), [isCategoryPage, state, today, summary]);
   useEffect(() => {
     if (importArmed && importSnapshotRef.current !== JSON.stringify(state)) {
       importSnapshotRef.current = '';
       setImportArmed(false);
     }
   }, [state, importArmed]);
-  const countVisibleSkillCards = (status) => new Set(stockpileSkills.nodes
+  const countVisibleSkillCards = (status) => new Set((stockpileSkills?.nodes || [])
     .filter((node) => node.status === status && node.tier !== '1-day')
     .map((node) => node.kind === 'resource' ? `resource-${node.category}` : node.id)).size;
   const skillClaimableCount = countVisibleSkillCards('claimable');
@@ -104,36 +110,53 @@ export function Inventory({ openData = false, query, setQuery, categoryKey = nul
     ].filter(Boolean).join('、')}`
     : '備蓄スキルツリーを開く。新しい達成確認はありません';
   const inventoryDefense = useMemo(() => defensePower(state, summary), [state, summary]);
-  const dayGoalCoverage = {
-    water: inventoryDefense.waterCoverage,
-    food: inventoryDefense.foodCoverage,
-    hygiene: inventoryDefense.toiletCoverage,
-  };
-  const categories = Object.entries(CATEGORY_META).map(([key, meta]) => {
-    const categoryRows = summary.rows.filter((item) => item.category === key);
-    if (Object.hasOwn(dayGoalCoverage, key)) {
-      const score = dayGoalCoverage[key] >= 1 ? 100 : Math.min(99, Math.round(dayGoalCoverage[key] * 100));
-      const progressBasis = key === 'hygiene' ? `${inventoryDefense.targetDays}日目標（携帯トイレ）` : `${inventoryDefense.targetDays}日目標`;
-      return { key, ...meta, itemCount: categoryRows.length, targetConfigured: true, score, progressBasis };
-    }
-    const targetRows = categoryRows.filter((item) => Number(item.target) > 0);
-    const tierWeight = (tier) => ({ 1: 3, 2: 2, 3: 1 }[tier] || 1);
-    const totalWeight = targetRows.reduce((sum, item) => sum + tierWeight(item.tier), 0);
-    const scoreRatio = totalWeight ? targetRows.reduce((sum, item) => {
-      const coverage = Math.min(1, Math.max(0, Number(item.usableQuantity) || 0) / Number(item.target));
-      return sum + coverage * tierWeight(item.tier);
-    }, 0) / totalWeight : 0;
-    const score = scoreRatio >= 1 ? 100 : Math.min(99, Math.round(scoreRatio * 100));
-    return { key, ...meta, itemCount: categoryRows.length, targetConfigured: targetRows.length > 0, score, progressBasis: '登録目標' };
-  });
+  const categories = useMemo(() => {
+    const dayGoalCoverage = {
+      water: inventoryDefense.waterCoverage,
+      food: inventoryDefense.foodCoverage,
+      hygiene: inventoryDefense.toiletCoverage,
+    };
+    const keys = isCategoryPage ? [categoryKey] : Object.keys(CATEGORY_META);
+    return keys.map((key) => {
+      const meta = CATEGORY_META[key];
+      const categoryRows = summary.rows.filter((item) => item.category === key);
+      if (Object.hasOwn(dayGoalCoverage, key)) {
+        const score = dayGoalCoverage[key] >= 1 ? 100 : Math.min(99, Math.round(dayGoalCoverage[key] * 100));
+        const progressBasis = key === 'hygiene' ? `${inventoryDefense.targetDays}日目標（携帯トイレ）` : `${inventoryDefense.targetDays}日目標`;
+        return { key, ...meta, itemCount: categoryRows.length, targetConfigured: true, score, progressBasis };
+      }
+      const targetRows = categoryRows.filter((item) => Number(item.target) > 0);
+      const tierWeight = (tier) => ({ 1: 3, 2: 2, 3: 1 }[tier] || 1);
+      const totalWeight = targetRows.reduce((sum, item) => sum + tierWeight(item.tier), 0);
+      const scoreRatio = totalWeight ? targetRows.reduce((sum, item) => {
+        const coverage = Math.min(1, Math.max(0, Number(item.usableQuantity) || 0) / Number(item.target));
+        return sum + coverage * tierWeight(item.tier);
+      }, 0) / totalWeight : 0;
+      const score = scoreRatio >= 1 ? 100 : Math.min(99, Math.round(scoreRatio * 100));
+      return { key, ...meta, itemCount: categoryRows.length, targetConfigured: targetRows.length > 0, score, progressBasis: '登録目標' };
+    });
+  }, [isCategoryPage, categoryKey, summary.rows, inventoryDefense]);
   const selectedCategory = categories.find((category) => category.key === categoryKey) || null;
-  const rows = findInventoryLots(summary.rows, { query, category: selectedCategory?.key }).sort((a, b) => (FIRST_GOAL_CATEGORY_PRIORITY[a.category] ?? 3) - (FIRST_GOAL_CATEGORY_PRIORITY[b.category] ?? 3) || a.tier - b.tier || a.ratio - b.ratio);
+  const categoryRows = useMemo(() => isCategoryPage ? summary.rows
+    .filter((item) => item.category === categoryKey)
+    .sort((a, b) => a.tier - b.tier || a.ratio - b.ratio) : [], [isCategoryPage, categoryKey, summary.rows]);
+  const descriptions = useMemo(() => new Map(), [categoryRows]);
+  const rows = useMemo(() => findInventoryLots(categoryRows, { query }, descriptions), [categoryRows, query, descriptions]);
+  const productTargets = useMemo(() => {
+    const totals = new Map();
+    if (isCategoryPage) {
+      for (const item of summary.rows) {
+        totals.set(item.productId, (totals.get(item.productId) ?? 0) + Number(item.target || 0));
+      }
+    }
+    return totals;
+  }, [isCategoryPage, summary.rows]);
   const rawRows = () => summary.rows.map(({ usableQuantity, needsVerification, shortage, ratio, replenishmentCost, daysToExpiry, isExpiring, isExpired, daysToCheck, isCheckDue, daysToRotationReminder, isRotationReminderDue, priority, ...item }) => item);
   const consume = ({ amount, reason, note }) => {
     const item = summary.rows.find((entry) => entry.id === consumeItem.id);
     const used = Math.min(Number(amount) || 1, Number(item.quantity) || 0);
     if (!used) return setConsumeItem(null);
-    const productTarget = rawRows().filter((entry) => entry.productId === item.productId).reduce((sum, entry) => sum + Math.max(0, Number(entry.target) || 0), 0);
+    const productTarget = summary.rows.filter((entry) => entry.productId === item.productId).reduce((sum, entry) => sum + Math.max(0, Number(entry.target) || 0), 0);
     const reduced = rawRows().map((entry) => entry.id === item.id ? { ...entry, quantity: Number(entry.quantity) - used, lastChecked: today } : entry);
     const inventory = item.productId ? redistributeProductTargets(reduced, item.productId, productTarget, today) : reduced;
     const type = reason === '期限切れ・廃棄' ? 'discard' : 'consume';
@@ -143,7 +166,7 @@ export function Inventory({ openData = false, query, setQuery, categoryKey = nul
   const remove = (id) => {
     const item = summary.rows.find((entry) => entry.id === id);
     if (!window.confirm(`${lotLabel(item)}を削除しますか？履歴には削除記録が残ります。`)) return;
-    const productTarget = rawRows().filter((entry) => entry.productId === item.productId).reduce((sum, entry) => sum + Math.max(0, Number(entry.target) || 0), 0);
+    const productTarget = summary.rows.filter((entry) => entry.productId === item.productId).reduce((sum, entry) => sum + Math.max(0, Number(entry.target) || 0), 0);
     const remaining = rawRows().filter((entry) => entry.id !== id);
     const inventory = remaining.some((entry) => entry.productId === item.productId)
       ? redistributeProductTargets(remaining, item.productId, productTarget, today)
@@ -223,7 +246,8 @@ export function Inventory({ openData = false, query, setQuery, categoryKey = nul
     }
   };
   const rotationPreview = summary.rotationQueue.slice(0, 3);
-  const upcomingRotationCount = summary.rotationQueue.filter((entry) => entry.status === 'upcoming').length;
+  const upcomingRotationCount = useMemo(() => isCategoryPage ? 0
+    : summary.rotationQueue.filter((entry) => entry.status === 'upcoming').length, [isCategoryPage, summary.rotationQueue]);
   const rotationStatus = (entry) => entry.status === 'expired'
     ? '期限切れ・廃棄を確認'
     : entry.status === 'due'
@@ -284,7 +308,7 @@ export function Inventory({ openData = false, query, setQuery, categoryKey = nul
     <InventoryHistory transactions={transactions} />
     {currentConsumeItem && <ConsumptionModal item={currentConsumeItem} onClose={() => setConsumeItem(null)} onSave={consume} />}
     {calculationOpen && <StockpileCalculationDialog summary={summary} items={state.inventory} household={state.household} targetDays={state.preparedness?.targetDays || 7} onClose={() => setCalculationOpen(false)} onAction={() => { setPage('inventory-category', { target: summary.foodItemsMissingWeight ? 'food' : 'water' }); setCalculationOpen(false); }} today={today} />}
-    {budgetOpen && <BudgetPlannerDialog state={state} summary={summary} setState={setState} onClose={() => setBudgetOpen(false)} today={today} />}
+    {budgetOpen && <BudgetPlannerDialog state={state} plan={budgetProjection} setState={setState} onClose={() => setBudgetOpen(false)} />}
     {meaningCategory && <StockpileMeaningDialog category={meaningCategory} onClose={() => setMeaningCategory(null)} />}
   </section>;
 
@@ -299,7 +323,7 @@ export function Inventory({ openData = false, query, setQuery, categoryKey = nul
           <div className="item-title"><span className={`tier tier-${item.tier}`}>TIER {item.tier}</span><h3>{item.name}</h3>{item.brand && <span className="brand-tag">{item.brand}</span>}{item.needsVerification && <span className="verification-tag">実物確認待ち</span>}{item.isExpiring && <span className="expiry-tag">{item.isExpired ? '期限切れ' : `あと${item.daysToExpiry}日`}</span>}{item.category === 'food' && !item.foodWeightG && <span className="amount-missing-tag">重量未登録</span>}{item.category === 'water' && !item.volumeMl && <span className="amount-missing-tag">水量未登録</span>}{item.category === 'water' && item.waterPurpose === 'utility' && <span className="utility-water-tag">生活用水・3L換算外</span>}</div>
           <p className="lot-identity">{item.expiryKind && item.expiryKind !== 'unknown' ? expiryLabels[normalizeExpiryKind(item.expiryKind)] : '期限'}：{item.expiry || (item.expiryMode === 'no-date-confirmed' ? '表示なし確認済み' : '未登録')} ・保管場所：{item.location || '未登録'}{item.category === 'food' && <> ・調理条件：{{ ready: 'そのまま可', heat: '要加熱', water: '要加水' }[item.foodPreparation] || '未確認'}</>}</p>
           <div className="stock-progress"><span style={{ width: `${Math.min(item.ratio * 100, 100)}%` }} /><i style={{ left: `${Math.min(item.ratio * 100, 100)}%` }} /></div>
-          <div className="item-meta"><span>在庫 <b>{item.quantity}{item.unit}</b> / ロット配分 {item.target}{item.unit}（商品目標 {summary.rows.filter((row) => row.productId === item.productId).reduce((sum, row) => sum + Number(row.target || 0), 0)}{item.unit}）{item.needsVerification && <small>・実物確認まで達成度に含めません</small>}{item.isExpired && <small>・期限切れ分は達成度に含めません</small>}{item.category === 'food' && item.foodWeightG > 0 && <small>・1{item.unit} {formatFoodWeight(item.foodWeightG)}</small>}{item.category === 'water' && item.volumeMl > 0 && <small>・1{item.unit} {formatWaterVolume(item.volumeMl)}</small>}{item.barcode && <small>・JAN {item.barcode}</small>}</span>{Number(item.target) <= 0 ? <span className="shortage">目標未設定</span> : item.shortage > 0 ? <span className="shortage">このロットはあと {item.shortage}{item.unit}</span> : <span className="enough"><Check /> 配分達成</span>}</div>
+          <div className="item-meta"><span>在庫 <b>{item.quantity}{item.unit}</b> / ロット配分 {item.target}{item.unit}（商品目標 {productTargets.get(item.productId) ?? 0}{item.unit}）{item.needsVerification && <small>・実物確認まで達成度に含めません</small>}{item.isExpired && <small>・期限切れ分は達成度に含めません</small>}{item.category === 'food' && item.foodWeightG > 0 && <small>・1{item.unit} {formatFoodWeight(item.foodWeightG)}</small>}{item.category === 'water' && item.volumeMl > 0 && <small>・1{item.unit} {formatWaterVolume(item.volumeMl)}</small>}{item.barcode && <small>・JAN {item.barcode}</small>}</span>{Number(item.target) <= 0 ? <span className="shortage">目標未設定</span> : item.shortage > 0 ? <span className="shortage">このロットはあと {item.shortage}{item.unit}</span> : <span className="enough"><Check /> 配分達成</span>}</div>
           {item.needsVerification && <aside className="legacy-verification-note"><AlertTriangle /><span><b>{inventoryReviewMessage(item)[0]}</b><small>{inventoryReviewMessage(item)[1]}</small></span>{canResolveInventoryReview(item) && <button type="button" onClick={() => confirmInventoryReview(item)} aria-label={`${lotLabel(item)}の登録内容を実物と確認して在庫に反映`}><Check />登録内容を実物確認</button>}</aside>}
         </div>
         <div className="quick-actions"><button disabled={item.needsVerification} title={item.needsVerification ? '実物確認後に記録できます' : undefined} aria-label={`${lotLabel(item)}を消費・廃棄`} onClick={() => setConsumeItem(item)}><Minus /></button><button aria-label={`${lotLabel(item)}を新しい期限ロットとして補充`} onClick={() => setModal({ newLotFrom: item, suggestedQuantity: 1 })}><Plus /></button><button aria-label={`${lotLabel(item)}を編集`} onClick={() => setModal(item)}><Pencil /></button><button aria-label={`${lotLabel(item)}を削除`} className="danger" onClick={() => remove(item.id)}><Trash2 /></button></div>
@@ -312,16 +336,22 @@ export function Inventory({ openData = false, query, setQuery, categoryKey = nul
   </section>;
 }
 
-function InventoryHistory({ transactions }) {
+const InventoryHistory = memo(function InventoryHistory({ transactions }) {
   const [query, setQuery] = useState('');
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
   const [limit, setLimit] = useState(10);
   const insights = useMemo(() => transactionInsights(transactions), [transactions]);
-  const rows = transactions.filter((entry) => {
-    const day = localDateKey(new Date(entry.at));
-    return entry.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (!from || day >= from) && (!until || day <= until);
-  });
+  const rows = useMemo(() => {
+    const searchText = query.trim().toLocaleLowerCase();
+    if (!searchText && !from && !until) return transactions;
+    return transactions.filter((entry) => {
+      if (searchText && !entry.name.toLocaleLowerCase().includes(searchText)) return false;
+      if (!from && !until) return true;
+      const day = localDateKey(new Date(entry.at));
+      return (!from || day >= from) && (!until || day <= until);
+    });
+  }, [transactions, query, from, until]);
   const change = (setter) => (event) => { setter(event.target.value); setLimit(10); };
   return <details className="card inventory-history-panel">
     <summary><span><History /><b>消費履歴と傾向</b><small>保存中 {transactions.length}件・最大500件</small></span><ChevronRight /></summary>
@@ -334,7 +364,7 @@ function InventoryHistory({ transactions }) {
       {rows.length > limit && <button className="secondary-button" type="button" onClick={() => setLimit((value) => value + 10)}>さらに10件表示</button>}
     </div>
   </details>;
-}
+});
 
 const CATEGORY_LONG_PRESS_MS = 600;
 
@@ -451,8 +481,8 @@ export function RollingStock({ state, summary, transactions, updateInventory, on
     const consumed = result.consumed[0];
     if (!consumed) return;
     const productId = consumed.item.productId;
-    const productTarget = productId ? rawRows().filter((item) => item.productId === productId).reduce((sum, item) => sum + Math.max(0, Number(item.target) || 0), 0) : 0;
-    const inventory = productId ? redistributeProductTargets(result.inventory, productId, productTarget, today) : result.inventory;
+    const productTarget = expired && productId ? rawRows().filter((item) => item.productId === productId).reduce((sum, item) => sum + Math.max(0, Number(item.target) || 0), 0) : 0;
+    const inventory = expired && productId ? redistributeProductTargets(result.inventory, productId, productTarget, today) : result.inventory;
     updateInventory(
       inventory,
       expired ? `${consumed.item.name}を期限切れ・廃棄として記録しました` : `${consumed.item.name}を消費として記録しました`,
@@ -534,11 +564,11 @@ function BudgetForecastChart({ projection, budget, duration }) {
   </section>;
 }
 
-function BudgetPlannerDialog({ state, summary, setState, onClose, today }) {
+function BudgetPlannerDialog({ state, plan, setState, onClose }) {
   const dialogRef = useRef(null);
   useDialogClose(onClose, dialogRef);
   const [budget, setBudget] = useState(state.preparedness?.annualBudget || 0);
-  const projection = useMemo(() => stockpileBudgetProjection(state.inventory, state.household, state.preparedness?.targetDays || 7, budget, today), [state.inventory, state.household, state.preparedness?.targetDays, budget, today]);
+  const projection = useMemo(() => applyAnnualBudget(plan, budget), [plan, budget]);
   const bagPurchaseItems = useMemo(() => (state.preparedness?.bagPurchasePlan || []).map((entry) => {
     const loadout = getLoadout(entry.taskId);
     const item = loadout?.items.find((candidate) => candidate.id === entry.itemId);

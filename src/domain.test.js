@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { buildRotationQueue, consumeByRotation, createInitialInventory, inventorySummary, isDrinkingCookingWater, isValidLocalDate, itemStats, localDateKey, normalizeStockpileTargetDays, portableToiletUses, redistributeProductTargets, stockpileBudgetProjection, stockpileUnitNeeds, transactionInsights, usableInventory } from './domain.js';
+import { applyAnnualBudget, buildRotationQueue, consumeByRotation, createInitialInventory, inventorySummary, isDrinkingCookingWater, isValidLocalDate, itemStats, localDateKey, normalizeStockpileTargetDays, portableToiletUses, redistributeProductTargets, stockpileBudgetProjection, stockpileUnitNeeds, transactionInsights, usableInventory } from './domain.js';
 
 const VERIFIED_EXPIRY = '2099-12-31';
 
@@ -67,6 +67,23 @@ describe('stockpileBudgetProjection', () => {
     expect(result.plannedThisYear).toBe(4000);
     expect(result.remainingAnnualBudget).toBe(8000);
     expect(result.costComplete).toBe(true);
+  });
+
+  it('同額の候補は登録順を保ち、年間予算の変更で購入可能数だけを再計算する', () => {
+    const kit = { name: '携帯トイレ', category: 'hygiene', unit: '箱', quantity: 0, price: 100, toiletUsesPerUnit: 5 };
+    const items = [
+      { ...kit, id: 'first' },
+      { ...kit, id: 'second' },
+      { ...kit, id: 'bags', name: '便袋', price: 40 },
+      { ...kit, id: 'gel', name: '凝固剤', price: 60 },
+    ];
+    const original = stockpileBudgetProjection(items, 1, 3, 0, '2026-12-12');
+    const updated = applyAnnualBudget(original, 250);
+    expect(updated).toEqual(stockpileBudgetProjection(items, 1, 3, 250, '2026-12-12'));
+    expect(updated.annualPlan.find((row) => row.key === 'toilet')).toMatchObject({
+      plannedQuantity: 2, deferredQuantity: 1, recommendation: { itemId: 'first' },
+    });
+    expect(original.plannedThisYear).toBe(0);
   });
 
   it('年間予算内で優先順に購入数量を割り当てる', () => {
@@ -311,6 +328,26 @@ describe('stockpile target and local date normalization', () => {
     ], 'manual:food', 35, today);
 
     expect(items.map((item) => itemStats(item, today).shortage).reduce((sum, shortage) => sum + shortage, 0)).toBe(20);
+  });
+
+  it('allocates interleaved product goals independently and keeps the input lot order', () => {
+    const today = '2026-08-17';
+    const lot = { category: 'food', name: '保存食', tier: 1, quantity: 2, expiry: '2026-09-01' };
+    const items = [
+      { ...lot, id: 'expired', productId: 'a', target: 5, expiry: '2026-08-16', rotationEnabled: false },
+      { ...lot, id: 'first', productId: 'b', target: 0 },
+      { ...lot, id: 'fresh', productId: 'a', target: 0 },
+      { ...lot, id: 'second', productId: 'b', target: 3 },
+      { ...lot, id: 'legacy', target: 4 },
+    ];
+
+    const summary = inventorySummary(items, 2, today);
+
+    expect(summary.rows.map(({ id, target }) => [id, target])).toEqual([
+      ['expired', 2], ['first', 2], ['fresh', 3], ['second', 1], ['legacy', 4],
+    ]);
+    expect(summary.rotationQueue[0].nextLot).toMatchObject({ id: 'expired', target: 2, isExpired: true });
+    expect(items.map(({ target }) => target)).toEqual([5, 0, 0, 3, 4]);
   });
 });
 

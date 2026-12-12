@@ -130,12 +130,16 @@ export function portableToiletUnitUses(item) {
 }
 
 export function portableToiletUses(items = [], today = new Date()) {
+  return toiletCounts(usableInventory(items, today)).uses;
+}
+
+function toiletCounts(items) {
   const counts = { kit: 0, bag: 0, coagulant: 0 };
-  for (const item of usableInventory(items, today)) {
+  for (const item of items) {
     const kind = portableToiletItemKind(item);
     if (kind) counts[kind] += Math.max(0, Number(item.quantity) || 0) * portableToiletUnitUses(item);
   }
-  return counts.kit + Math.min(counts.bag, counts.coagulant);
+  return { ...counts, uses: counts.kit + Math.min(counts.bag, counts.coagulant) };
 }
 
 export const daysFromNow = (amount) => {
@@ -161,29 +165,24 @@ const calendarDayOrdinal = (value) => {
   return Date.UTC(year, month - 1, day) / 86400000;
 };
 
-const calendarDayDifference = (from, to) => {
-  const start = calendarDayOrdinal(from);
+const calendarDayDifference = (start, to) => {
   const end = calendarDayOrdinal(to);
   return start === null || end === null ? null : end - start;
 };
 
 export function itemStats(item, today = new Date()) {
+  return itemStatsForDay(item, calendarDayOrdinal(localDateKey(today)));
+}
+
+function itemStatsForDay(item, currentDay) {
   const target = Math.max(Number(item.target) || 0, 0);
   const quantity = Math.max(Number(item.quantity) || 0, 0);
-  let daysToExpiry = null;
-  let daysToCheck = null;
-  let daysToRotationReminder = null;
-  const hasInvalidExpiry = Boolean(item.expiry) && !isValidLocalDate(item.expiry);
+  const expiryDay = item.expiry ? calendarDayOrdinal(item.expiry) : null;
+  const hasInvalidExpiry = Boolean(item.expiry) && expiryDay === null;
   const hasMissingCoreExpiry = !item.expiry && !isCoreExpiryVerified(item);
-  if (item.expiry && !hasInvalidExpiry) {
-    daysToExpiry = calendarDayDifference(localDateKey(today), item.expiry);
-  }
-  if (item.nextCheck) {
-    daysToCheck = calendarDayDifference(localDateKey(today), item.nextCheck);
-  }
-  if (item.rotationReminderDate) {
-    daysToRotationReminder = calendarDayDifference(localDateKey(today), item.rotationReminderDate);
-  }
+  const daysToExpiry = currentDay === null || expiryDay === null ? null : expiryDay - currentDay;
+  const daysToCheck = item.nextCheck ? calendarDayDifference(currentDay, item.nextCheck) : null;
+  const daysToRotationReminder = item.rotationReminderDate ? calendarDayDifference(currentDay, item.rotationReminderDate) : null;
   const isExpired = daysToExpiry !== null && daysToExpiry < 0;
   const needsVerification = item.verificationStatus === 'needs-review' || hasInvalidExpiry || hasMissingCoreExpiry;
   const usableQuantity = isExpired || needsVerification ? 0 : quantity;
@@ -210,16 +209,20 @@ export function itemStats(item, today = new Date()) {
 const productKey = (item) => item.productId || (item.barcode ? `gtin:${item.barcode}` : `name:${item.name}`);
 
 export function buildRotationQueue(items, today = new Date()) {
+  const currentDay = calendarDayOrdinal(localDateKey(today));
+  return rotationQueueFromRows(items.map((item) => ({ ...item, ...itemStatsForDay(item, currentDay) })));
+}
+
+function rotationQueueFromRows(rows) {
   const groups = new Map();
-  for (const item of items) {
-    const stats = itemStats(item, today);
-    if (stats.needsVerification || Number(item.quantity) <= 0 || !item.expiry) continue;
+  for (const item of rows) {
+    if (item.needsVerification || Number(item.quantity) <= 0 || !item.expiry) continue;
     // Opting out of normal rotation must never hide an already expired lot
     // from the only disposal workflow.
-    if (item.rotationEnabled === false && !stats.isExpired) continue;
+    if (item.rotationEnabled === false && !item.isExpired) continue;
     const key = productKey(item);
     if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push({ ...item, ...stats });
+    groups.get(key).push(item);
   }
   return [...groups.entries()].map(([key, lots]) => {
     lots.sort((a, b) => a.daysToExpiry - b.daysToExpiry);
@@ -251,49 +254,62 @@ export function consumeByRotation(items, key, amount = 1, today = new Date()) {
   }
   const checked = localDateKey(today);
   const updatedInventory = items.map((item) => consumed.has(item.id) ? { ...item, quantity: Number(item.quantity) - consumed.get(item.id), lastChecked: checked } : item);
-  const affectedProductIds = [...new Set(candidates.filter((item) => consumed.has(item.id)).map((item) => item.productId).filter(Boolean))];
+  const consumedLots = candidates.filter((item) => consumed.has(item.id));
+  const affectedProductIds = new Set(consumedLots.map((item) => item.productId).filter(Boolean));
   return {
-    inventory: affectedProductIds.reduce((inventory, productId) => redistributeProductTargets(
-      inventory,
-      productId,
-      items.filter((item) => item.productId === productId).reduce((sum, item) => sum + Math.max(0, Number(item.target) || 0), 0),
-      today,
-    ), updatedInventory),
-    consumed: candidates.filter((item) => consumed.has(item.id)).map((item) => ({ item, quantity: consumed.get(item.id) })),
+    inventory: allocateInventoryTargets(updatedInventory, today, affectedProductIds),
+    consumed: consumedLots.map((item) => ({ item, quantity: consumed.get(item.id) })),
     unfulfilled: remaining,
   };
 }
 
-export function inventorySummary(items, household = 2, today = new Date()) {
+export function allocateInventoryTargets(items, today, productIds) {
   // A product goal belongs to all of its expiry lots together. Re-evaluate the
   // allocation for today's usable lots so consumption or midnight expiry does
   // not create a false shortage while another lot remains available.
-  const productIds = [...new Set(items.map((item) => item.productId).filter(Boolean))];
-  const effectiveItems = productIds.reduce((inventory, productId) => redistributeProductTargets(
-    inventory,
-    productId,
-    items.filter((item) => item.productId === productId).reduce((sum, item) => sum + Math.max(0, Number(item.target) || 0), 0),
-    today,
-  ), items);
-  const rows = effectiveItems.map((item) => ({ ...item, ...itemStats(item, today) }));
-  const usableItems = new Set(usableInventory(effectiveItems, today));
-  const readinessRows = rows.map((item, index) => usableItems.has(effectiveItems[index]) ? item : { ...item, ratio: 0 });
-  const notificationRows = rows.filter((item) => item.needsVerification || item.shortage > 0 || item.isExpiring || item.isCheckDue || item.isRotationReminderDue);
-  const tierWeight = (tier) => ({ 1: 3, 2: 2, 3: 1 }[tier] || 1);
-  const categoryScores = Object.keys(CATEGORY_META).map((key) => {
-    const categoryRows = readinessRows.filter((item) => item.category === key
-      && (key !== 'water' || (isDrinkingCookingWater(item) && Number(item.volumeMl) > 0))
-      && (key !== 'food' || Number(item.foodWeightG) > 0));
-    if (!categoryRows.length) return { key, score: 0 };
-    const weights = categoryRows.reduce((total, item) => total + tierWeight(item.tier), 0);
-    const sum = categoryRows.reduce((total, item) => total + Math.min(item.ratio, 1) * tierWeight(item.tier), 0);
-    return { key, score: Math.round((sum / weights) * 100) };
+  const groups = new Map();
+  items.forEach((item, index) => {
+    if (productIds ? !productIds.has(item.productId) : !item.productId) return;
+    if (!groups.has(item.productId)) groups.set(item.productId, { lots: [], target: 0 });
+    const group = groups.get(item.productId);
+    group.lots.push({ item, index });
+    group.target += Math.max(0, Number(item.target) || 0);
   });
+  const effectiveItems = items.slice();
+  for (const { lots, target } of groups.values()) allocateProductTargets(effectiveItems, lots, target, today);
+  return effectiveItems;
+}
+
+export function inventorySummary(items, household = 2, today = new Date()) {
+  const effectiveItems = allocateInventoryTargets(items, today);
+  const currentDay = calendarDayOrdinal(localDateKey(today));
+  const rows = effectiveItems.map((item) => ({ ...item, ...itemStatsForDay(item, currentDay) }));
+  const usableRows = [];
+  const categoryTotals = new Map(Object.keys(CATEGORY_META).map((key) => [key, { weight: 0, sum: 0 }]));
+  const tierWeights = { 1: 3, 2: 2, 3: 1 };
+  let notificationCount = 0;
+  for (const item of rows) {
+    // A dated lot requires a valid reference day to count as available.
+    const usable = item.usableQuantity > 0 && (!item.expiry || item.daysToExpiry !== null);
+    if (usable) usableRows.push(item);
+    if (item.needsVerification || item.shortage > 0 || item.isExpiring || item.isCheckDue || item.isRotationReminderDue) {
+      notificationCount += 1;
+    }
+    const totals = categoryTotals.get(item.category);
+    if (!totals) continue;
+    if (item.category === 'water' && !(isDrinkingCookingWater(item) && Number(item.volumeMl) > 0)) continue;
+    if (item.category === 'food' && !(Number(item.foodWeightG) > 0)) continue;
+    const weight = tierWeights[item.tier] || 1;
+    totals.weight += weight;
+    if (usable) totals.sum += Math.min(item.ratio, 1) * weight;
+  }
+  const categoryScores = Array.from(categoryTotals, ([key, { sum, weight }]) => ({
+    key, score: weight ? Math.round((sum / weight) * 100) : 0,
+  }));
   const categoryWeight = { water: 3, food: 3, hygiene: 2.5, heat: 2, light: 2, comfort: 0.5 };
   const totalCategoryWeight = categoryScores.reduce((sum, item) => sum + categoryWeight[item.key], 0);
   const score = totalCategoryWeight ? Math.round(categoryScores.reduce((sum, item) => sum + item.score * categoryWeight[item.key], 0) / totalCategoryWeight) : 0;
   const people = Math.max(1, Number(household) || 1);
-  const usableRows = rows.filter((item, index) => usableItems.has(effectiveItems[index]));
   const foodRows = usableRows.filter((item) => item.category === 'food');
   const waterRows = usableRows.filter(isDrinkingCookingWater);
   const utilityWaterRows = usableRows.filter((item) => item.category === 'water' && item.waterPurpose === 'utility');
@@ -302,12 +318,12 @@ export function inventorySummary(items, household = 2, today = new Date()) {
   const utilityWaterMl = utilityWaterRows.reduce((sum, item) => sum + Number(item.quantity || 0) * Math.max(0, Number(item.volumeMl) || 0), 0);
   const foodDays = foodGrams / (people * FOOD_GRAMS_PER_PERSON_DAY);
   const waterDays = waterMl / (people * WATER_ML_PER_PERSON_DAY);
-  const toiletUnits = portableToiletUses(effectiveItems, today);
+  const toiletUnits = toiletCounts(usableRows).uses;
   const toiletDays = toiletUnits / (people * TOILET_USES_PER_PERSON_DAY);
   const foodTargetGrams = people * FOOD_GRAMS_PER_PERSON_DAY * STOCKPILE_TARGET_DAYS;
   const waterTargetMl = people * WATER_ML_PER_PERSON_DAY * STOCKPILE_TARGET_DAYS;
-  const rotationQueue = buildRotationQueue(effectiveItems, today);
-  const threeDayNeeds = new Map(stockpileUnitNeeds(effectiveItems, people, 3, today).map((need) => [need.key, need]));
+  const rotationQueue = rotationQueueFromRows(rows);
+  const threeDayNeeds = new Map(essentialStockpileUnitNeeds({ waterMl, foodGrams, toiletUnits }, people, 3).map((need) => [need.key, need]));
   const essentialNotificationGaps = [
     { key: 'water', category: 'water', label: '飲料・調理用水', currentDays: waterDays },
     { key: 'food', category: 'food', label: '食料', currentDays: foodDays },
@@ -346,9 +362,9 @@ export function inventorySummary(items, household = 2, today = new Date()) {
     expiringCount: rows.filter((item) => item.isExpiring).length,
     checkDueCount: rows.filter((item) => item.isCheckDue).length,
     rotationReminderDueCount: rows.filter((item) => item.isRotationReminderDue).length,
-    itemNotificationCount: notificationRows.length,
+    itemNotificationCount: notificationCount,
     essentialNotificationGaps,
-    notificationCount: notificationRows.length + essentialNotificationGaps.filter((gap) => !gap.blockedByReview).length,
+    notificationCount: notificationCount + essentialNotificationGaps.filter((gap) => !gap.blockedByReview).length,
     replenishmentCost: rows.reduce((sum, item) => sum + item.replenishmentCost, 0),
     replenishmentPlan: rows.filter((item) => item.shortage > 0 && !item.needsVerification).sort((a, b) => {
       const priority = { high: 0, medium: 1, low: 2 };
@@ -363,25 +379,41 @@ export function inventorySummary(items, household = 2, today = new Date()) {
 }
 
 export function redistributeProductTargets(items = [], productId, productTarget = 0, today = new Date()) {
-  const target = Math.max(0, Number(productTarget) || 0);
-  const group = items.map((item, index) => ({ item, index }))
-    .filter(({ item }) => item.productId === productId)
-    .sort((a, b) => {
-      const aUsable = isUnexpiredInventoryItem(a.item, today);
-      const bUsable = isUnexpiredInventoryItem(b.item, today);
-      return Number(bUsable) - Number(aUsable)
-        || String(a.item.expiry || '9999-12-31').localeCompare(String(b.item.expiry || '9999-12-31'));
-    });
-  if (!group.length) return items;
-  const allocations = new Map(group.map(({ index }) => [index, 0]));
-  let remaining = target;
-  group.forEach(({ item, index }) => {
-    const allocation = Math.min(remaining, Math.max(0, Number(item.quantity) || 0));
-    allocations.set(index, allocation);
-    remaining -= allocation;
+  const lots = [];
+  items.forEach((item, index) => {
+    if (item.productId === productId) lots.push({ item, index });
   });
-  if (remaining > 0) allocations.set(group[0].index, allocations.get(group[0].index) + remaining);
-  return items.map((item, index) => allocations.has(index) ? { ...item, target: allocations.get(index) } : item);
+  if (!lots.length) return items;
+  const inventory = items.slice();
+  allocateProductTargets(inventory, lots, Math.max(0, Number(productTarget) || 0), today);
+  return inventory;
+}
+
+function allocateProductTargets(inventory, lots, target, today) {
+  const orderedLots = lots.length === 1 ? lots : lots.map((lot) => ({
+    ...lot,
+    usable: Number(isUnexpiredInventoryItem(lot.item, today)),
+  })).sort((a, b) => b.usable - a.usable
+    || String(a.item.expiry || '9999-12-31').localeCompare(String(b.item.expiry || '9999-12-31')));
+  let remaining = target;
+  for (const { item, index } of orderedLots) {
+    const allocation = Math.min(remaining, Math.max(0, Number(item.quantity) || 0));
+    inventory[index] = { ...item, target: allocation };
+    remaining -= allocation;
+  }
+  if (remaining > 0) inventory[orderedLots[0].index].target += remaining;
+}
+
+function essentialStockpileUnitNeeds({ waterMl, foodGrams, toiletUnits }, household, days) {
+  const people = Math.min(12, Math.max(1, Number(household) || 1));
+  const waterTargetMl = people * WATER_ML_PER_PERSON_DAY * days;
+  const foodTargetGrams = people * FOOD_GRAMS_PER_PERSON_DAY * days;
+  const toiletTarget = people * TOILET_USES_PER_PERSON_DAY * days;
+  return [
+    { key: 'water', label: '飲料水', reference: '2Lペットボトル', shortage: Math.ceil(Math.max(0, waterTargetMl - waterMl) / WATER_BOTTLE_REFERENCE_ML), unit: '本', current: `${(waterMl / 1000).toFixed(1)}L`, target: `${(waterTargetMl / 1000).toFixed(1)}L` },
+    { key: 'food', label: '主食・保存食', reference: '1食150g相当', shortage: Math.ceil(Math.max(0, foodTargetGrams - foodGrams) / FOOD_GRAMS_PER_MEAL), unit: '食', current: `${Math.floor(foodGrams / FOOD_GRAMS_PER_MEAL)}食相当`, target: `${Math.ceil(foodTargetGrams / FOOD_GRAMS_PER_MEAL)}食` },
+    { key: 'toilet', label: '携帯トイレ', reference: '1回分', shortage: Math.ceil(Math.max(0, toiletTarget - toiletUnits)), unit: '回分', current: `${toiletUnits}回分`, target: `${toiletTarget}回分` },
+  ];
 }
 
 export function stockpileUnitNeeds(items, household = 1, targetDays = 7, today = new Date()) {
@@ -391,18 +423,13 @@ export function stockpileUnitNeeds(items, household = 1, targetDays = 7, today =
   const amount = (predicate, unitAmount = () => 1) => usable.filter(predicate).reduce((sum, item) => sum + Number(item.quantity || 0) * unitAmount(item), 0);
   const waterMl = amount(isDrinkingCookingWater, (item) => Math.max(0, Number(item.volumeMl) || 0));
   const foodGrams = amount((item) => item.category === 'food', (item) => Math.max(0, Number(item.foodWeightG) || 0));
-  const toiletUnits = portableToiletUses(items, today);
+  const toiletUnits = toiletCounts(usable).uses;
   const gasCanisters = amount((item) => item.category === 'heat' && /(カセット|ガス).*(ボンベ|ガス缶)|ボンベ/.test(String(item.name || '')));
   const stoves = amount((item) => item.category === 'heat' && /(カセット|ガス).*(コンロ|こんろ)/.test(String(item.name || '')));
-  const waterTargetMl = people * WATER_ML_PER_PERSON_DAY * days;
-  const foodTargetGrams = people * FOOD_GRAMS_PER_PERSON_DAY * days;
-  const toiletTarget = people * TOILET_USES_PER_PERSON_DAY * days;
   const gasTarget = Math.ceil(people * GAS_CANISTERS_PER_PERSON_WEEK * days / 7);
   const gasShortage = Math.ceil(Math.max(0, gasTarget - gasCanisters));
   return [
-    { key: 'water', label: '飲料水', reference: '2Lペットボトル', shortage: Math.ceil(Math.max(0, waterTargetMl - waterMl) / WATER_BOTTLE_REFERENCE_ML), unit: '本', current: `${(waterMl / 1000).toFixed(1)}L`, target: `${(waterTargetMl / 1000).toFixed(1)}L` },
-    { key: 'food', label: '主食・保存食', reference: '1食150g相当', shortage: Math.ceil(Math.max(0, foodTargetGrams - foodGrams) / FOOD_GRAMS_PER_MEAL), unit: '食', current: `${Math.floor(foodGrams / FOOD_GRAMS_PER_MEAL)}食相当`, target: `${Math.ceil(foodTargetGrams / FOOD_GRAMS_PER_MEAL)}食` },
-    { key: 'toilet', label: '携帯トイレ', reference: '1回分', shortage: Math.ceil(Math.max(0, toiletTarget - toiletUnits)), unit: '回分', current: `${toiletUnits}回分`, target: `${toiletTarget}回分` },
+    ...essentialStockpileUnitNeeds({ waterMl, foodGrams, toiletUnits }, people, days),
     { key: 'gas', label: 'カセットボンベ', reference: '一般的なカセットボンベ', shortage: gasShortage, unit: '本', current: `${gasCanisters}本`, target: `${gasTarget}本` },
     { key: 'stove', label: 'カセットコンロ', reference: '家庭用1台', shortage: Math.ceil(Math.max(0, 1 - stoves)), unit: '台', current: `${stoves}台`, target: '1台' },
   ];
@@ -411,20 +438,40 @@ export function stockpileUnitNeeds(items, household = 1, targetDays = 7, today =
 export function stockpileBudgetProjection(items, household = 1, targetDays = 7, annualBudget = 0, today = new Date()) {
   const people = Math.max(1, Number(household) || 1);
   const target = normalizeStockpileTargetDays(targetDays, 7);
-  const budget = Math.max(0, Number(annualBudget) || 0);
+  const available = items.filter((item) => isUnexpiredInventoryItem(item, today));
+  const priced = available.filter((item) => Number(item.price) > 0);
+  // A verified old package can supply a price, never current stock.
+  const historical = items.filter((item) => item.verificationStatus !== 'needs-review'
+    && Number(item.price) > 0 && (!item.expiry || isValidLocalDate(item.expiry)));
+  const counts = toiletCounts(available);
   const definitions = [
     { key: 'water', label: '水', priority: 0, daily: people * WATER_ML_PER_PERSON_DAY, amount: (item) => isDrinkingCookingWater(item) ? Number(item.volumeMl) || 0 : 0 },
     { key: 'food', label: '食料', priority: 1, daily: people * FOOD_GRAMS_PER_PERSON_DAY, amount: (item) => item.category === 'food' ? Number(item.foodWeightG) || 0 : 0 },
-    { key: 'toilet', label: '携帯トイレ', priority: 2, daily: people * TOILET_USES_PER_PERSON_DAY, amount: (item) => portableToiletItemKind(item) === 'kit' ? portableToiletUnitUses(item) : 0, stocked: () => portableToiletUses(items, today) },
+    { key: 'toilet', label: '携帯トイレ', priority: 2, daily: people * TOILET_USES_PER_PERSON_DAY, amount: (item) => portableToiletItemKind(item) === 'kit' ? portableToiletUnitUses(item) : 0, stocked: counts.uses },
   ];
   const toiletPurchaseOption = (pool, missing, currentCounts) => {
-    const cheapest = (kind) => pool.filter((item) => portableToiletItemKind(item) === kind && Number(item.price) > 0)
-      .sort((a, b) => Number(a.price) / portableToiletUnitUses(a) - Number(b.price) / portableToiletUnitUses(b) || (Number(a.tier) || 3) - (Number(b.tier) || 3))[0];
-    const kits = pool.filter((item) => portableToiletItemKind(item) === 'kit' && Number(item.price) > 0);
-    const bag = cheapest('bag');
-    const coagulant = cheapest('coagulant');
     const quantity = missing > 0 ? Math.ceil(missing) : 0;
     if (!quantity) return null;
+    const kits = [];
+    const cheapest = {};
+    for (const item of pool) {
+      const kind = portableToiletItemKind(item);
+      if (!kind) continue;
+      const cost = Number(item.price);
+      const uses = portableToiletUnitUses(item);
+      if (kind === 'kit') {
+        kits.push({ cost, items: [item], uses, bag: 0, coagulant: 0 });
+        continue;
+      }
+      const previous = cheapest[kind];
+      const unitCost = cost / uses;
+      const tier = Number(item.tier) || 3;
+      if (!previous || unitCost < previous.unitCost || (unitCost === previous.unitCost && tier < previous.tier)) {
+        cheapest[kind] = { item, unitCost, tier };
+      }
+    }
+    const bag = cheapest.bag?.item;
+    const coagulant = cheapest.coagulant?.item;
     let bagCount = Math.max(0, Number(currentCounts.bag) || 0);
     let coagulantCount = Math.max(0, Number(currentCounts.coagulant) || 0);
     const purchaseSteps = [];
@@ -440,16 +487,29 @@ export function stockpileBudgetProjection(items, household = 1, targetDays = 7, 
     // both a bag and coagulant are available; no fractional boxes are priced.
     let supplied = 0;
     while (supplied < quantity) {
-      const options = [];
-      for (const kit of kits) options.push({ cost: Number(kit.price), items: [kit], uses: portableToiletUnitUses(kit), bag: 0, coagulant: 0 });
+      const remaining = quantity - supplied;
+      // Strict comparison preserves the first kit on equal effective prices.
+      let selected = null;
+      let bestPrice = Infinity;
+      for (const kit of kits) {
+        const price = kit.cost / Math.min(remaining, kit.uses);
+        if (!selected || price < bestPrice) {
+          selected = kit;
+          bestPrice = price;
+        }
+      }
       const parts = [];
       if (bagCount <= coagulantCount && bag) parts.push(bag);
       if (coagulantCount <= bagCount && coagulant) parts.push(coagulant);
       const addedBag = parts.includes(bag) ? portableToiletUnitUses(bag) : 0;
       const addedCoagulant = parts.includes(coagulant) ? portableToiletUnitUses(coagulant) : 0;
       const uses = Math.min(bagCount + addedBag, coagulantCount + addedCoagulant) - Math.min(bagCount, coagulantCount);
-      if (uses > 0) options.push({ cost: parts.reduce((sum, item) => sum + Number(item.price), 0), items: parts, uses, bag: addedBag, coagulant: addedCoagulant });
-      const selected = options.sort((a, b) => a.cost / Math.min(quantity - supplied, a.uses) - b.cost / Math.min(quantity - supplied, b.uses))[0];
+      if (uses > 0) {
+        const cost = parts.reduce((sum, item) => sum + Number(item.price), 0);
+        if (!selected || cost / Math.min(remaining, uses) < bestPrice) {
+          selected = { cost, items: parts, uses, bag: addedBag, coagulant: addedCoagulant };
+        }
+      }
       if (!selected) return null;
       appendStep(selected.items);
       supplied += selected.uses;
@@ -478,32 +538,33 @@ export function stockpileBudgetProjection(items, household = 1, targetDays = 7, 
       purchaseSteps,
     };
   };
-  const currentToiletCounts = usableInventory(items, today).reduce((counts, item) => {
-    const kind = portableToiletItemKind(item);
-    if (kind) counts[kind] += Math.max(0, Number(item.quantity) || 0) * portableToiletUnitUses(item);
-    return counts;
-  }, { kit: 0, bag: 0, coagulant: 0 });
   const resources = definitions.map((resource) => {
-    const applicable = items.filter((item) => isUnexpiredInventoryItem(item, today) && resource.amount(item) > 0);
-    const stocked = resource.stocked ? resource.stocked() : applicable.reduce((sum, item) => sum + Math.max(0, Number(item.quantity) || 0) * resource.amount(item), 0);
+    const stocked = resource.stocked ?? available.reduce((sum, item) => {
+      const amount = resource.amount(item);
+      return amount > 0 ? sum + Math.max(0, Number(item.quantity) || 0) * amount : sum;
+    }, 0);
     const missing = Math.max(0, target * resource.daily - stocked);
-    const usableTemplates = applicable.filter((item) => Number(item.price) > 0);
-    // An expired lot is never stock, but its verified package size and price can
-    // remain useful as a last-resort template for purchasing a separate new lot.
-    const historicalTemplates = items.filter((item) => item.verificationStatus !== 'needs-review'
-      && (!item.expiry || isValidLocalDate(item.expiry))
-      && resource.amount(item) > 0
-      && Number(item.price) > 0);
-    const templatePool = usableTemplates.length ? usableTemplates : historicalTemplates;
-    const candidate = [...templatePool].sort((a, b) => {
-      const tierGap = (Number(a.tier) || 3) - (Number(b.tier) || 3);
-      return tierGap || Number(a.price) / resource.amount(a) - Number(b.price) / resource.amount(b);
-    })[0];
-    const usableToiletTemplates = items.filter((item) => isUnexpiredInventoryItem(item, today) && Number(item.price) > 0);
-    const historicalToiletTemplates = items.filter((item) => item.verificationStatus !== 'needs-review' && (!item.expiry || isValidLocalDate(item.expiry)) && Number(item.price) > 0);
     const toiletOption = resource.key === 'toilet'
-      ? toiletPurchaseOption(usableToiletTemplates, missing, currentToiletCounts) || toiletPurchaseOption(historicalToiletTemplates, missing, currentToiletCounts)
+      ? toiletPurchaseOption(priced, missing, counts) || toiletPurchaseOption(historical, missing, counts)
       : null;
+    const bestTemplate = (pool) => {
+      let best = null;
+      let bestTier;
+      let bestPrice;
+      for (const item of pool) {
+        const amount = resource.amount(item);
+        if (!(amount > 0)) continue;
+        const tier = Number(item.tier) || 3;
+        const price = Number(item.price) / amount;
+        if (!best || tier < bestTier || (tier === bestTier && price < bestPrice)) {
+          best = item;
+          bestTier = tier;
+          bestPrice = price;
+        }
+      }
+      return best;
+    };
+    const candidate = toiletOption ? null : bestTemplate(priced) || bestTemplate(historical);
     const purchaseQuantity = candidate && missing > 0 ? Math.ceil(missing / resource.amount(candidate)) : 0;
     const estimatedCost = toiletOption ? toiletOption.estimatedCost : candidate ? purchaseQuantity * Number(candidate.price) : 0;
     const recommendation = toiletOption || (candidate ? { itemId: candidate.id, name: candidate.name, unit: candidate.unit || '個', quantity: purchaseQuantity, unitPrice: Number(candidate.price), estimatedCost } : null);
@@ -521,6 +582,12 @@ export function stockpileBudgetProjection(items, household = 1, targetDays = 7, 
   const totalCost = resources.reduce((sum, item) => sum + item.estimatedCost, 0);
   const purchasePlan = resources.filter((item) => item.missing > 0).sort((a, b) => a.currentDays - b.currentDays || a.priority - b.priority);
   const costComplete = purchasePlan.every((item) => item.hasPrice);
+  return applyAnnualBudget({ resources, purchasePlan, totalCost, costComplete, targetDays: target }, annualBudget);
+}
+
+// Editing the annual budget only changes affordability, not the packages needed.
+export function applyAnnualBudget({ resources, purchasePlan, totalCost, costComplete, targetDays }, annualBudget) {
+  const budget = Math.max(0, Number(annualBudget) || 0);
   let remainingAnnualBudget = budget;
   const annualPlan = purchasePlan.map((resource, index) => {
     const recommendation = resource.recommendation;
@@ -552,12 +619,12 @@ export function stockpileBudgetProjection(items, household = 1, targetDays = 7, 
     annualPlan,
     totalCost,
     months,
-    targetDays: target,
+    targetDays,
     annualBudget: budget,
     plannedThisYear: annualPlan.reduce((sum, item) => sum + item.plannedCost, 0),
     remainingAnnualBudget,
     costComplete,
-    complete: resources.every((item) => item.currentDays >= target),
+    complete: resources.every((item) => item.currentDays >= targetDays),
   };
 }
 
