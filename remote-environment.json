@@ -42,7 +42,7 @@
   "sourcesOfTruth": {
     "code": "GitHub / Rune-markar/bousai",
     "operations": "Notion / Sonae Memo",
-    "productionData": "Personal service account_data volume; local/demo browser storage and user-controlled exports"
+    "productionData": "Personal production: Cloudflare Workers sonae-memo-personal with SQLite Durable Objects AccountDirectory and Household; standalone Docker: account_data volume; local/demo browser storage and user-controlled exports"
   },
   "localOnlyTasks": [
     "PWA installation",

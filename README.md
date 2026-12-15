@@ -1,5 +1,7 @@
 # そなえメモ
 
+[個人用サイトを開く](https://sonae-memo-personal.rune-markar.workers.dev/) ／ [デモを試す](https://rune-markar.github.io/bousai/)
+
 スマホ・複数ユーザー向けの個人用サイトは `personal` モードで配信します。各ユーザーがパスキーで新規登録し、自分のページへログインします。備蓄・家族・緊急連絡先はユーザー別にサーバーへ保存され、別端末からも同じアカウントで利用できます。
 
 - [家族の点検・買い物・写真・訓練の使い方](docs/household-tools.md)

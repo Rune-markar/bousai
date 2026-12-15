@@ -48,10 +48,12 @@ GitHub Pagesは `.github/workflows/deploy-pages.yml` からデモビルドだけ
 
 ## 複数ユーザーの個人用サイト（personal）
 
+[本番の個人用サイト](https://sonae-memo-personal.rune-markar.workers.dev/)はCloudflare Workersで配信し、認証情報と利用者別の備蓄データはSQLite Durable Objectsに保存する。更新手順は[Workers版の運用](personal-workers.md)を参照。GitHub Pagesの配備では個人用サイトは更新されない。
+
 `VITE_APP_ENV=personal` / Vite mode `personal` を追加。開発5175、Node配信4175、出力`dist-personal/`。`npm run dev:personal`、`npm run build:personal`、`PASSKEY_ORIGIN=https://... npm run start:personal` を使う。
 
 - `/api/account/*` の専用認証とユーザー別サーバー保存を使用。一人用 `/api/passkey/*` は個人用サイトで無効。
-- CookieはHttpOnly、SameSite=Strict、HTTPS時Secure。有効期限は12時間の固定期限。再起動時は再ログイン。
+- CookieはHttpOnly、SameSite=Strict、HTTPS時Secure。有効期限は12時間の固定期限。Node版は再起動時に再ログイン。Workers版では期限付きのセッションを永続化する。
 - 認証器が選択したパスキーから本人を特定。表示名の一致だけでは同じユーザーにならない。
 - 個人データはセッションのユーザーIDだけで保存先を決定。要求ヘッダーのIDとの不一致も拒否し、別タブでのアカウント切替による誤保存を防ぐ。
 - 未送信の変更はユーザーID別のsessionStorage。旧localStorage／demoデータは自動では読まない。JSON取り込み前コピーもユーザー別キー。
