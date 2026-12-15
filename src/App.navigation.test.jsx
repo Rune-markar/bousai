@@ -118,13 +118,14 @@ describe('電力設計ページの導線', () => {
     render(<App />);
     await waitFor(() => expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).lastVisitAt).not.toBe(''));
     fireEvent.click(screen.getByRole('button', { name: /備蓄日数の目標/ }));
-    expect(screen.getByRole('dialog', { name: '目標備蓄日数を変更' })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: '目標備蓄日数を変更' });
     const externalState = { ...JSON.parse(localStorage.getItem(STORAGE_KEY)), household: 4 };
     const externalRaw = JSON.stringify(externalState);
     localStorage.setItem(STORAGE_KEY, externalRaw);
-    window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY, newValue: externalRaw, storageArea: localStorage }));
+    fireEvent(window, new StorageEvent('storage', { key: STORAGE_KEY, newValue: externalRaw, storageArea: localStorage }));
 
-    const alert = await screen.findByRole('alert');
+    // The modal observer moves the alert into the dialog after it opens.
+    const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent('別のタブで保存データが変更されました');
     expect(localStorage.getItem(STORAGE_KEY)).toBe(externalRaw);
     const loadLatest = within(alert).getByRole('button', { name: '最新データを読み込む' });
@@ -156,7 +157,7 @@ describe('電力設計ページの導線', () => {
     }));
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     localStorage.clear();
-    window.dispatchEvent(new StorageEvent('storage', { key: null, newValue: null, storageArea: localStorage }));
+    fireEvent(window, new StorageEvent('storage', { key: null, newValue: null, storageArea: localStorage }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('別のタブで保存データが削除されました');
