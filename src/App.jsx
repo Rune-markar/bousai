@@ -1,8 +1,9 @@
+import PreparednessIcon from './PreparednessIcon.jsx';
 import { HouseholdLinks, HouseholdPage, householdPages } from './HouseholdPages.jsx';
 import { recordDay } from './householdTools.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Bell, BookOpen, Box, Check, ClipboardList, Download, Home, Plus, QrCode, RefreshCw, Settings, ShieldAlert, WifiOff } from 'lucide-react';
+import { AlertTriangle, Bell, BookOpen, Check, Download, Plus, QrCode, RefreshCw, Settings, WifiOff } from 'lucide-react';
 import { CATEGORY_META, inventorySummary, localDateKey, redistributeProductTargets } from './domain.js';
 import PowerEcosystem from './PowerEcosystem.jsx';
 import { showDeviceNotification } from './notifications.js';
@@ -23,10 +24,10 @@ import { NotificationPanel } from './NotificationPanel.jsx';
 import { Learn } from './Learn.jsx';
 
 const nav = [
-  { id: 'home', label: 'ホーム', icon: Home },
-  { id: 'inventory', label: '備蓄', icon: Box },
-  { id: 'planning', label: '備えの計画', icon: ShieldAlert },
-  { id: 'plan', label: '緊急メモ', icon: ClipboardList },
+  { id: 'home', label: 'ホーム' },
+  { id: 'inventory', label: '備蓄' },
+  { id: 'planning', label: '備えの計画' },
+  { id: 'plan', label: '緊急メモ' },
 ];
 
 const pageIds = new Set([...Object.keys(householdPages), ...nav.map(({ id }) => id), 'learn', 'disasters', 'bags', 'roadmap', 'power', 'rolling', 'stockpile-skills', 'inventory-category']);
@@ -452,7 +453,7 @@ function App({ initialState, onStateChange } = {}) {
       <header className="topbar" {...chromeA11y}>
         <Brand />
         <nav className="desktop-nav" aria-label="メインナビゲーション">
-          {nav.map(({ id, label, icon: Icon }) => <button aria-current={navigationPage === id ? 'page' : undefined} className={navigationPage === id ? 'active' : ''} key={id} onClick={() => setPage(id)}><Icon size={18} />{label}</button>)}
+          {nav.map(({ id, label }) => <button aria-current={navigationPage === id ? 'page' : undefined} className={navigationPage === id ? 'active' : ''} key={id} onClick={() => setPage(id)}><PreparednessIcon name={id} size={20} />{label}</button>)}
         </nav>
         <div className="header-actions">{!online && <span className="offline-badge"><WifiOff />オフライン</span>}<button className="notification-button" aria-label="オプションを開く" onClick={() => setOptionsOpen(true)}><Settings size={20} /></button><button className="notification-button" aria-label={`通知一覧を開く（${summary.notificationCount}件）`} onClick={() => setNotificationsOpen(true)}><Bell size={20} /><span>{summary.notificationCount}</span></button></div>
       </header>
@@ -480,7 +481,7 @@ function App({ initialState, onStateChange } = {}) {
       </footer>
 
       <nav className="mobile-nav" aria-label="モバイルナビゲーション" {...chromeA11y}>
-        {nav.map(({ id, label, icon: Icon }) => <button aria-current={navigationPage === id ? 'page' : undefined} className={navigationPage === id ? 'active' : ''} key={id} onClick={() => setPage(id)}><Icon size={21} /><span>{label}</span></button>)}
+        {nav.map(({ id, label }) => <button aria-current={navigationPage === id ? 'page' : undefined} className={navigationPage === id ? 'active' : ''} key={id} onClick={() => setPage(id)}><PreparednessIcon name={id} /><span>{label}</span></button>)}
       </nav>
 
       {['inventory', 'inventory-category'].includes(page) && !onboardingActive && <button

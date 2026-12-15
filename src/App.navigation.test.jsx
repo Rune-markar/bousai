@@ -564,6 +564,14 @@ describe('電力設計ページの導線', () => {
     expect(scene.querySelector('.home-backpack-flap')).toBeInTheDocument();
     expect(scene.querySelector('.shelter-canopy')).toBeInTheDocument();
     expect(scene.querySelector('.shelter-ramp')).toBeInTheDocument();
+    for (const button of [house, bag, shelter]) {
+      expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+      expect(button.querySelector('svg')).toHaveAttribute('focusable', 'false');
+    }
+    for (const icon of document.querySelectorAll('.preparedness-icon')) {
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      expect(icon.querySelector('path')).toBeInTheDocument();
+    }
 
     shelter.focus();
     fireEvent.click(shelter);

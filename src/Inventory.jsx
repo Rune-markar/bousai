@@ -621,13 +621,38 @@ function CategoryIcon({ category }) {
   return category === 'water' ? <Droplets /> : category === 'heat' ? <Flame /> : category === 'light' ? <Zap /> : category === 'comfort' ? <Heart /> : category === 'hygiene' ? <Sparkles /> : <ShoppingBasket />;
 }
 
+// The silhouette spans y=5…58, the same range as the stock level.
 const LIQUID_CATEGORY_GLYPHS = {
-  water: { shape: 'M32 5C25 17 14 29 14 40a18 18 0 0 0 36 0C50 29 39 17 32 5Z', details: ['M24 42c2 5 6 7 11 7'] },
-  food: { shape: 'M13 16h38l5 40H8l5-40Z', details: ['M17 25h30', 'M26 11h12l4 5H22l4-5Z', 'M27 37c3-5 7-5 10 0-3 5-7 5-10 0Z'] },
-  heat: { shape: 'M35 5c2 10-5 14-3 23 3-5 8-8 11-12 7 8 11 16 8 25-3 10-12 17-22 17S10 51 11 40c1-10 8-18 17-27 0 7 2 11 7 14 2-7 3-14 0-22Z', details: ['M33 35c6 7 5 15-1 19-6-3-8-9-5-15 1 4 3 5 6 6 1-4 1-7 0-10Z'] },
-  hygiene: { shape: 'M22 9h20v9h4a6 6 0 0 1 6 6v32H12V24a6 6 0 0 1 6-6h4V9Z', details: ['M22 18h20', 'M32 29v17', 'M23.5 37.5h17'] },
-  light: { shape: 'M32 5a20 20 0 0 0-12 36c3 2 4 5 4 8h16c0-3 1-6 4-8A20 20 0 0 0 32 5Z', details: ['M24 49h16', 'M26 55h12', 'M32 17v6', 'M19 24l5 3', 'M45 24l-5 3'] },
-  comfort: { shape: 'M32 56 10 35C-2 23 5 8 18 8c7 0 12 4 14 9 2-5 7-9 14-9 13 0 20 15 8 27L32 56Z', details: ['M19 19c4-3 8-2 10 1'] },
+  water: {
+    shape: 'M32 5C26 16 12 29 12 38a20 20 0 0 0 40 0C52 29 38 16 32 5Z',
+    details: 'M21 36q-1 8 6 12',
+    shine: 'm24 30 3-4',
+  },
+  food: {
+    shape: 'M5 28h2q-1-9 7-12 1-8 10-7 8-8 16 0 9-1 10 7 8 3 7 12h2q-1 18-16 24v6H21v-6Q6 46 5 28Z',
+    details: 'M7 28h50M21 52h22M18 20l2-2m8-1 2 2m8-4 2 1m5 5 2-1',
+    shine: 'M15 35q2 5 6 7',
+  },
+  heat: {
+    shape: 'M30 5Q44 13 42 28q6-3 7-10c16 21 4 40-17 40S3 37 16 23q0 6 5 9C17 20 32 16 30 5Z',
+    details: 'M32 52c-9-3-11-9-5-17 0 3 2 5 4 6 4-4 4-8 3-12 11 11 9 20-2 23Z',
+    shine: 'M16 37q0 4 3 7',
+  },
+  hygiene: {
+    shape: 'M26 5h12v12h4a10 10 0 0 1 10 10v25a6 6 0 0 1-6 6H18a6 6 0 0 1-6-6V27a10 10 0 0 1 10-10h4Z',
+    details: 'M16 9l5-4h21M23 17h18M32 27c-3 5-8 9-8 13a8 8 0 0 0 16 0c0-4-5-8-8-13Z',
+    shine: 'M18 30v8',
+  },
+  light: {
+    shape: 'M32 5a21 21 0 0 0-13 37q4 3 4 8a9 8 0 0 0 18 0q0-5 4-8A21 21 0 0 0 32 5Z',
+    details: 'M23 46h18m-17 6h16M32 39l-8-14h16l-8 14v7',
+    shine: 'M18 23q1-6 7-9',
+  },
+  comfort: {
+    shape: 'M32 58 10 36C-6 19 14-7 32 12 50-7 70 19 54 36Z',
+    details: 'M15 29h10l5-8 5 16 4-8h10',
+    shine: 'M12 21q1-6 6-7',
+  },
 };
 
 function LiquidCategoryIcon({ category, score, configured }) {
@@ -643,9 +668,11 @@ function LiquidCategoryIcon({ category, score, configured }) {
       <g clipPath={`url(#${clipId})`}>
         <rect className="liquid-glyph-fill" x="4" y={fillY} width="56" height={fillHeight} />
         {fillLevel > 0 && <ellipse className="liquid-glyph-wave" cx="32" cy={fillY} rx="29" ry="2.5" />}
+        <path d="M52 4Q56 46 11 52v9h50V4Z" fill="#254436" opacity=".10" />
+        <path className="liquid-glyph-shine" d={glyph.shine} />
       </g>
       <path className="liquid-glyph-outline" d={glyph.shape} />
-      {glyph.details.map((detail) => <path className="liquid-glyph-detail" d={detail} key={detail} />)}
+      <path className="liquid-glyph-detail" d={glyph.details} />
     </svg>
   </span>;
 }
