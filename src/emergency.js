@@ -1,3 +1,4 @@
+import { placeSummary } from './householdPlan.js';
 import { CATEGORY_META } from './domain.js';
 import { hasVerifiedAlternativeCooking, hasVerifiedEmergencyLight, hasVerifiedFoodComposition, hasVerifiedSeasonalTemperature } from './preparedness.js';
 
@@ -36,7 +37,7 @@ export function generateEmergencyPlan(state, summary) {
     foodDays,
     waterDays: summary.waterDays,
     toiletDays,
-    immediate: ['今いる場所で身の安全を確保し、災害の種類を確認', '気象庁・自治体などの公的情報を確認', '自宅と移動経路が安全な場合だけ在宅避難を選ぶ', `避難先候補：${state.contact?.shelter || '未登録（災害別に確認）'}`],
+    immediate: ['今いる場所で身の安全を確保し、災害の種類を確認', '気象庁・自治体などの公的情報を確認', '自宅と移動経路が安全な場合だけ在宅避難を選ぶ', placeSummary(state.contact).description],
     first72Hours: [`食料を1人1日3食で計画配分（重量による現在日数は簡易換算で約${formatDays(foodDays)}日分）`, `水は1人1日3Lを備蓄設計の目安にし、健康上必要な飲水を我慢しない（現在 約${formatDays(summary.waterDays)}日分）`, `携帯トイレを1人1日5回で配分（現在 約${toiletDays}日分）`, '期限の近い食品から開封し、入出庫を記録'],
     gaps,
   };

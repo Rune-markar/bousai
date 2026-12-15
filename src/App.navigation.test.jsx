@@ -532,7 +532,7 @@ describe('電力設計ページの導線', () => {
     expect(within(priorities).getByRole('button', { name: '携帯トイレを確認する' })).toBeInTheDocument();
     expect(within(priorities).queryByText(/電気7日/)).not.toBeInTheDocument();
     expect(within(priorityDisclosure).getByText(/平均点より先に/)).toBeInTheDocument();
-    const referenceScore = screen.getByRole('button', { name: '備えの計画を見る' });
+    const referenceScore = screen.getByRole('button', { name: '防災力ロードマップを見る' });
     expect(priorities.compareDocumentPosition(referenceScore) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(within(priorities).getByRole('button', { name: '住まいの安全を確認する' }));
@@ -932,7 +932,7 @@ describe('電力設計ページの導線', () => {
   it('防災力ページに旧電力プランナーを埋め込まない', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: '備えの計画を見る' }));
+    fireEvent.click(screen.getByRole('button', { name: '防災力ロードマップを見る' }));
 
     expect(screen.getByRole('heading', { name: '防災力ロードマップ' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '停電時の電力を、一つの流れで設計' })).not.toBeInTheDocument();
@@ -988,7 +988,7 @@ describe('電力設計ページの導線', () => {
     render(<App />);
     const desktopNavigation = screen.getByRole('navigation', { name: 'メインナビゲーション' });
 
-    fireEvent.click(screen.getByRole('button', { name: '備えの計画を見る' }));
+    fireEvent.click(screen.getByRole('button', { name: '防災力ロードマップを見る' }));
     const roadmap = screen.getByText('6段階の防災マップ').closest('details');
     expect(roadmap).not.toHaveAttribute('open');
     expect(screen.getByRole('heading', { name: 'いまは、これだけ' })).toBeInTheDocument();
@@ -1525,7 +1525,7 @@ describe('電力設計ページの導線', () => {
 
   it('ミッション完了後は次のミッション見出しへフォーカスする', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '備えの計画を見る' }));
+    fireEvent.click(screen.getByRole('button', { name: '防災力ロードマップを見る' }));
     fireEvent.click(screen.getAllByRole('button', { name: '地域の災害リスクを確認を達成にする' })[0]);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'いまは、これだけ' })).toHaveFocus());
   });

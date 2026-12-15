@@ -1,0 +1,124 @@
+/* Everyday tasks and household plans */
+.household-page, .household-hub {max-width:920px; padding:32px 20px 110px; overflow-wrap:anywhere}
+.household-page h1,.household-hub h2,.shopping-list h2 {display:flex;gap:10px;align-items:center;font-size:22px;margin:24px 0 12px;color:#193f37}
+.household-page h3 {font-size:17px;margin:8px 0}
+.household-page p,.shopping-list p,.monthly-plan p {font-size:15px;line-height:1.7;margin:10px 0}
+.household-links {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:20px 0}
+.household-links button {display:flex;align-items:center;text-align:left;background:white;border:1px solid #ceded3;gap:16px;border-radius:18px;padding:22px 18px;color:#183e35;font-weight:800}
+.household-links button:first-child {background:#e8f2e9;border-color:#abcdba}
+.household-links svg {flex:none;color:#327560;width:26px;height:26px}
+.household-links small,.household-page small,.shopping-list small,.monthly-plan small,.quick-templates small {display:block;font-size:13px;font-weight:400;line-height:1.6;color:#51685e;margin:4px 0}
+.household-page button,.family-items button,.quick-templates button,.family-share button {display:inline-flex;justify-content:center;align-items:center;gap:7px;border-radius:10px;min-height:44px;padding:8px 12px;color:#174436;border:1px solid #a1b9ae;background:#fff;cursor:pointer}
+.household-page button:hover,.household-links button:hover,.quick-templates button:hover,.desk-tools button:hover,.inventory-desk button:hover {background:#e6f2e9}
+.household-page button[aria-pressed=true],.inventory-desk .desk-tabs button[aria-pressed=true] {background:#195748;color:white;border-color:#195748}
+.household-page button svg,.family-share button svg {width:18px;height:18px}
+.household-page :is(input,select):not([type=checkbox]),.monthly-plan input,.family-items :is(input,select),.inventory-desk :is(input,select),.hazard-picker select {font-size:16px;min-height:44px;min-width:0;max-width:100%;border:1px solid #b6c9bc;border-radius:10px;padding:7px 9px;background:#fff;color:#173d36}
+.household-page label,.family-items label,.monthly-plan label,.shopping-list label {display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px}
+.household-page input[type=checkbox] {width:22px;height:22px;accent-color:#205b4d}
+.tool-highlight {padding:16px 20px;border-radius:16px;background:#e2efe6;color:#164439;margin:18px 0}
+.tool-highlight button {margin:0 6px 6px 0}
+.review-task,.shopping-list article {display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px;align-items:center;padding:14px 0;border-bottom:1px solid #cad8d1}
+.review-task input {width:110px}
+.family-items,.family-share,.monthly-plan {background:#fff;border:1px solid #ceded3;padding:12px 16px;border-radius:14px;margin:14px 0;overflow-wrap:anywhere}
+:is(.family-items,.family-share,.monthly-plan) summary {font-weight:700;line-height:1.6;cursor:pointer;min-height:44px;padding-block:10px}
+.family-items form {display:flex;align-items:end;flex-wrap:wrap;gap:10px}
+.family-items label {display:grid;flex:1;min-width:160px}
+.family-items p button,.family-share button {margin:4px}
+.family-share pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7;background:#f3f6ef;padding:12px}
+.storage-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:14px;margin-top:16px}
+.storage-group {display:grid;align-content:start;gap:10px;min-width:0;background:white;border-radius:16px;border:1px solid #cfdbd3;padding:14px}
+.storage-group img {width:100%;max-height:300px;object-fit:contain}
+.storage-group button {flex-wrap:wrap;overflow-wrap:anywhere}
+.storage-group input {width:100%}
+.practice-conditions {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.practice-conditions label {min-height:44px}
+.trend-row,.meal-row {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;border-bottom:1px solid #cad8d1;padding-block:10px}
+.trend-row meter {width:100%;height:25px;accent-color:#205b4d}
+.hazard-picker {display:flex;align-items:center;margin:18px 0 8px;gap:12px}
+.hazard-summary,.place-value {white-space:pre-line;overflow-wrap:anywhere;line-height:1.65}
+.hazard-summary {margin:10px 0 16px}
+.emergency-readout article span,.emergency-action-flow article small,.emergency-banner div span {font-size:13px}
+.emergency-action-flow article p {font-size:14px;overflow-wrap:anywhere}
+.hazard-picker select {flex:1}
+.shelter-dialog .shelter-dialog-readout {margin-block:8px}
+.inventory-desk {overflow-wrap:anywhere}
+.desk-columns {grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}
+.desk-columns aside button {margin:3px}
+.desk-columns aside p {margin:5px 0}
+.inventory-desk .desk-tabs {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.inventory-desk .desk-tabs button {padding-inline:0}
+.shopping-list {scroll-margin-top:12px}
+.shopping-list article {grid-template-columns:minmax(0,1fr) auto auto auto}
+.shopping-list article input {width:78px}
+.shopping-list button:disabled {opacity:.55}
+.shop-cta {margin-top:14px;width:100%}
+.quick-templates {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.quick-templates button {background:#edf5ee;font-size:14px;padding-inline:9px}
+.quick-templates small {width:100%}
+.inventory-dashboard-page>.inventory-summary-strip :is(span,button),.inventory-dashboard-page .inventory-summary-actions button,.inventory-dashboard-page .data-management summary {font-size:13px;min-height:initial}
+.inventory-dashboard-page .inventory-summary-actions button,.inventory-dashboard-page .data-management summary {min-height:44px}
+.inventory-dashboard-page>.inventory-summary-strip b {font-size:16px;white-space:normal;overflow-wrap:anywhere}
+.inventory-dashboard-page :is(.stockpile-plan-card b,.inventory-category-grid>button b,.inventory-category-grid>button small,.inventory-category-grid>button>strong,.stockpile-next-empty b,.stockpile-next-list small,.stockpile-next-list b) {font-size:13px}
+.inventory-dashboard-page .stockpile-action-count,.inventory-dashboard-page .stockpile-next-status {font-size:12px}
+.inventory-dashboard-page .inventory-category-picker h2,.inventory-dashboard-page .stockpile-plan-hub h2,.inventory-dashboard-page .stockpile-next-actions h2 {font-size:16px}
+.inventory-dashboard-page .stockpile-plan-card {min-height:56px}
+.modal .item-benchmark :is(p,a,small),.modal .stockpile-runway :is(small,em),.modal .runway-resources section>span,.modal .runway-supporting-needs small {font-size:13px}
+@media(max-width:720px) {
+  .desk-columns,.inventory-dashboard-planning {grid-template-columns:minmax(0,1fr)}
+  .inventory-desk {padding:12px}
+  .household-page,.household-hub {padding:20px 15px 105px}
+  .household-links {gap:8px}
+  .household-links button {display:grid;padding:14px 10px;gap:8px;font-size:15px}
+  .review-task,.shopping-list article {grid-template-columns:minmax(0,1fr) auto}
+  .review-task>div,.review-task>label,.shopping-list article>div {grid-column:1/-1}
+  .review-task input {flex:1}
+  .inventory-dashboard-page>.inventory-summary-strip {grid-template-columns:1fr;grid-template-rows:auto;margin-block:14px}
+  .inventory-dashboard-page>.inventory-summary-strip>div:not(.inventory-summary-actions) {display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid #e5e9e3;gap:8px}
+  .inventory-dashboard-page .inventory-summary-actions button {flex-direction:row;gap:8px}
+  .inventory-dashboard-page .stockpile-plan-grid {grid-template-columns:1fr 1fr}
+  .inventory-dashboard-page .inventory-category-grid {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto}
+  .inventory-dashboard-page .inventory-category-grid>button {padding:10px 5px}
+  .inventory-dashboard-page .inventory-dashboard-workspace {display:block}
+  .inventory-dashboard-page .inventory-category-picker {margin-top:10px}
+  .emergency-columns .emergency-action-flow {grid-template-columns:1fr}
+  .mobile-nav button span {font-size:12px}
+  .inventory-dashboard-page .stockpile-plan-card {padding:10px}
+  .inventory-dashboard-page .stockpile-plan-card>svg {display:none}
+  .inventory-dashboard-page .stockpile-action-count {flex:none}
+  .inventory-dashboard-page .stockpile-plan-card .stockpile-plan-icon {width:28px;height:28px}
+}
+@media(max-width:380px) {
+  .inventory-desk .desk-tabs button {font-size:14px}
+  .inventory-desk .desk-tools input {width:100%;min-width:0}
+  .quick-templates button {padding-inline:6px;font-size:13px}
+  .shopping-list article {grid-template-columns:1fr}
+  .inventory-dashboard-page .stockpile-plan-grid {grid-template-columns:1fr}
+  .mobile-nav button span {font-size:11px}
+  .meal-row {grid-template-columns:auto 1fr}
+  .meal-row small {grid-column:2}
+}
+.household-hub .compact-disclosure summary small,.knowledge-section>summary small {font-size:13px;white-space:normal;overflow-wrap:anywhere}
+.household-hub .compact-disclosure .disclosure-label {font-size:12px!important;flex:none}
+.knowledge-section>summary>em {font-size:12px}
+.household-hub .compact-disclosure summary b {font-size:16px}
+.home-overview .priority-summary-copy > small,.compact-disclosure > summary small {white-space:normal;overflow-wrap:anywhere}
+.inventory-dashboard-page .stockpile-skill-launcher-alert {right:1px}
+.inventory-dashboard-page .stockpile-skill-launcher:has(.stockpile-skill-launcher-alert) {padding-right:28px}
+@media(max-width:850px) and (min-height:501px) {
+  .inventory-dashboard-active main {height:calc(100dvh - 188px - env(safe-area-inset-bottom))}
+  .inventory-dashboard-active .app-footer {min-height:55px;justify-content:flex-start;padding-left:12px}
+  .inventory-dashboard-active .stockpile-add-fab {min-height:44px;bottom:calc(72px + env(safe-area-inset-bottom))}
+}
+@media(max-width:380px) {
+  .inventory-dashboard-active .app-footer small {max-width:135px}
+  .household-hub .compact-disclosure summary {flex-wrap:wrap;gap:6px}
+  .home-overview .priority-summary-copy > small {grid-column:1/-1}
+}
+.shopping-list article input[type=text] {width:112px}
+@media(max-width:750px) {
+  .shopping-list article:has(input[type=text]) {grid-template-columns:1fr 1fr}
+  .shopping-list article:has(input[type=text]) :is(div,button) {grid-column:1/-1}
+  .shopping-list article input[type=text] {width:90px}
+  .shopping-list article input[type=number] {width:64px}
+  .shopping-list article label {gap:4px}
+}

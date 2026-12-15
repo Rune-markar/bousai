@@ -40,6 +40,7 @@ export function normalizeFamilyItems(input) {
     items.set(value.id, {
       id: value.id,
       name: value.name.trim(),
+      ...(typeof value.member === 'string' && value.member.trim() ? { member: value.member.trim().slice(0, 40) } : {}),
       location: String(value.location || ''),
       bag: ['bag-primary', 'bag-secondary'].includes(value.bag) ? value.bag : '',
       checkedAt: isValidLocalDate(value.checkedAt) ? value.checkedAt : '',
@@ -69,4 +70,35 @@ export function emergencyCardRows(contact, { include = ['places', 'meeting', 'ph
     if (include.includes(field) && value?.trim()) rows.push({ label, value });
   }
   return rows;
+}
+
+// The old combined field has no hazard or purpose attached. Never assign it
+// (or a family meeting point) to a specific disaster during migration.
+export function placeSummary(contact = {}, hazard) {
+  const places = normalizeDestinations(contact.destinations);
+  const meeting = String(contact.meetingPlace || '').trim();
+  const legacy = String(contact.shelter || '').trim();
+  const rows = emergencyCardRows(contact, { include: ['places', 'meeting'], hazardId: hazard?.id });
+  const groups = (hazard ? [hazard] : DISASTER_PREPAREDNESS)
+    .filter(({ id }) => places[id]?.length)
+    .map(({ id, name }) => name + 'の避難候補：' + places[id].map((p) => p.name).join('、'));
+  const common = [meeting && '家族の集合場所：' + meeting, legacy && '従来の避難・集合場所：' + legacy].filter(Boolean);
+  const lines = [...groups, ...common];
+  return {
+    rows,
+    brief: groups.length ? groups.join(' ／ ') : meeting ? common[0] : legacy,
+    description: hazard ? groups[0] || hazard.name + 'の登録候補：未登録'
+      : lines.join(' ／ ') || '集合場所・避難候補：未登録',
+  };
+}
+
+export function emergencyNoteText(contact, plan, date) {
+  const { rows, description } = placeSummary(contact);
+  return [
+    'そなえメモ（保存済みの緊急メモ）', '出力日：' + date, '名前：' + (contact.name || '未登録'),
+    ...emergencyCardRows(contact).map(({ label, value }) => label + '：' + value),
+    !contact.phone && '緊急連絡先：未登録',
+    '緊急時は身の安全と自治体の指示を優先してください。',
+    ...plan.immediate.filter((line) => !rows.length || line !== description),
+  ].filter(Boolean).join('\n');
 }

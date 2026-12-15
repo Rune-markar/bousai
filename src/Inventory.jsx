@@ -1,3 +1,4 @@
+import { MonthlyPlan } from './Practice.jsx';
 import { InventoryDesk } from './InventoryDesk.jsx';
 import { findInventoryLots } from './inventorySearch.js';
 import { expiryLabels, normalizeExpiryKind } from './householdPlan.js';
@@ -42,13 +43,14 @@ function StockpileDaysPanel({ summary, items = [], household, targetDays = 3, on
   const waterTargetMl = household * WATER_ML_PER_PERSON_DAY * targetDays;
   const foodPercent = Math.min(100, summary.foodGrams / foodTargetGrams * 100) || 0;
   const waterPercent = Math.min(100, summary.waterMl / waterTargetMl * 100) || 0;
+  const coreDays = summary.householdStockpileDays ?? summary.survivalDays;
   const milestones = [...new Set([Math.ceil(targetDays / 3), Math.ceil(targetDays * 2 / 3), targetDays])];
   return <article className="card stockpile-runway">
     <header><div><span className="kicker">STOCKPILE REFERENCE</span><h2>主要備蓄は何日分ある？</h2><p>水は公的目安の1人1日3L。食料は重量による参考換算で、栄養・個別必要量を保証しません。</p></div><span className="runway-household"><Users />{household}人分</span></header>
     <div className="runway-layout">
-      <div className="runway-answer"><small>食料と水が両方そろう日数</small><strong>{formatDays(summary.survivalDays)}<em>日</em></strong><span>{targetDays}日目標まで あと{formatDays(Math.max(0, targetDays - summary.survivalDays))}日分</span></div>
-      <div className="runway-days" aria-label={`${targetDays}日目標のうち${formatDays(summary.survivalDays)}日分`}>
-        {milestones.map((day) => <div className="runway-day" style={{ '--fill': `${Math.min(100, summary.survivalDays / day * 100)}%` }} key={day}><b>{day}日</b><span>{summary.survivalDays >= day ? '確保' : summary.survivalDays > 0 ? '一部' : '未確保'}</span></div>)}
+      <div className="runway-answer"><small>水・食料・携帯トイレのうち最短</small><strong>{formatDays(coreDays)}<em>日</em></strong><span>{targetDays}日目標まで あと{formatDays(Math.max(0, targetDays - coreDays))}日分</span></div>
+      <div className="runway-days" aria-label={`${targetDays}日目標のうち${formatDays(coreDays)}日分`}>
+        {milestones.map((day) => <div className="runway-day" style={{ '--fill': `${Math.min(100, coreDays / day * 100)}%` }} key={day}><b>{day}日</b><span>{coreDays >= day ? '確保' : coreDays > 0 ? '一部' : '未確保'}</span></div>)}
       </div>
       <div className="runway-resources">
         <section><div><span className="resource-icon food"><ShoppingBasket /></span><p><small>食料 合計 {formatFoodWeight(summary.foodGrams)}</small><b>{formatDays(summary.foodDays)}日分</b></p><em className={needByKey.food.shortage ? 'resource-shortage' : 'resource-ready'}>{needByKey.food.shortage ? `あと${needByKey.food.shortage}食` : '目標量を確保'}</em></div><div className="resource-meter"><i style={{ width: `${foodPercent}%` }} /></div><small>目標 {formatFoodWeight(foodTargetGrams)}・1食150gの簡易換算</small></section>
@@ -62,9 +64,13 @@ function StockpileDaysPanel({ summary, items = [], household, targetDays = 3, on
   </article>;
 }
 
-export function Inventory({ openData = false, query, setQuery, categoryKey = null, state, summary, transactions, setModal, updateInventory, setState, setToast, setPage, skillEntryRef, today, onStateReplaced, latestStateRef }) {
+export function Inventory({ openShopping, openData = false, query, setQuery, categoryKey = null, state, summary, transactions, setModal, updateInventory, setState, setToast, setPage, skillEntryRef, today, onStateReplaced, latestStateRef }) {
   const [consumeItem, setConsumeItem] = useState(null);
   const [calculationOpen, setCalculationOpen] = useState(false);
+  const [deskTab, selectTab] = useState(openShopping ? '買い物' : '在庫');
+  useEffect(() => {
+    if (openShopping) selectTab('買い物');
+  }, [openShopping]);
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [benchmarkOpen, setBenchmarkOpen] = useState(false);
   const [meaningCategory, setMeaningCategory] = useState(null);
@@ -258,7 +264,7 @@ export function Inventory({ openData = false, query, setQuery, categoryKey = nul
 
   if (!selectedCategory) return <section className="wrap page-section inventory-page inventory-dashboard-page">
     <div className="page-title"><div><span className="kicker">STOCKPILE DASHBOARD</span><h1>わが家の備蓄</h1><p>備蓄全体の状態と、次に対応する品目をここで確認します。</p></div><div className="page-actions"><details className="data-management"><summary><Download />データ管理</summary><div><button className="secondary-button" onClick={exportData}><Download />現在データを保存</button><button className="secondary-button" disabled={!importArmed} title={!importArmed ? '誤復元に備え、先に現在データをファイル保存してください' : undefined} onClick={() => importRef.current?.click()}><Upload />復元</button></div><input ref={importRef} hidden type="file" accept="application/json" onChange={importData} /></details></div></div>
-    <InventoryDesk onConsume={setConsumeItem} {...{state,summary,setState,setModal,setPage,today,setToast,query,setQuery}} /><div className="summary-strip inventory-summary-strip"><div><span>主要備蓄の参考日数</span><b>{formatDays(summary.householdStockpileDays ?? summary.survivalDays)}日</b></div><div><span>{state.preparedness?.targetDays || 7}日目標まで</span><b>{budgetProjection.costComplete ? `約¥${budgetProjection.totalCost.toLocaleString()}` : '単価確認中'}</b></div><div><span>年間予算</span><b>{budgetProjection.annualBudget ? `¥${budgetProjection.annualBudget.toLocaleString()}` : '未設定'}</b></div><div className="inventory-summary-actions"><button type="button" aria-label="主要備蓄の参考日数と実物不足を開く" onClick={() => setCalculationOpen(true)}><CircleHelp />日数と不足</button></div></div>
+    <InventoryDesk projection={budgetProjection} tab={deskTab} setTab={selectTab} onConsume={setConsumeItem} {...{state,summary,setState,setModal,setPage,today,setToast,query,setQuery}} /><div className="summary-strip inventory-summary-strip"><div><span>主要備蓄の参考日数</span><b>{formatDays(summary.householdStockpileDays ?? summary.survivalDays)}日</b></div><div><span>{state.preparedness?.targetDays || 7}日目標まで</span><b>{budgetProjection.costComplete ? `約¥${budgetProjection.totalCost.toLocaleString()}` : '単価確認中'}</b></div><div><span>年間予算</span><b>{budgetProjection.annualBudget ? `¥${budgetProjection.annualBudget.toLocaleString()}` : '未設定'}</b></div><div className="inventory-summary-actions"><button type="button" aria-label="主要備蓄の参考日数と実物不足を開く" onClick={() => setCalculationOpen(true)}><CircleHelp />日数と不足</button></div></div>
     <div className="inventory-dashboard-workspace">
       <div className="inventory-dashboard-planning">
         <section className="card stockpile-next-actions" aria-labelledby="stockpile-next-actions-title">
@@ -305,9 +311,20 @@ export function Inventory({ openData = false, query, setQuery, categoryKey = nul
       <Route aria-hidden="true" /> 備蓄スキルツリー
       {(skillClaimableCount > 0 || skillReviewCount > 0) && <span className="stockpile-skill-launcher-alert" aria-hidden="true">!</span>}
     </button>
+    <nav className="desk-tools" aria-label="備蓄の記録"><button onClick={() => setPage('storage')}>保管場所マップ</button><button onClick={() => setPage('trends')}>備蓄日数の推移</button></nav>
     <InventoryHistory transactions={transactions} />
     {currentConsumeItem && <ConsumptionModal item={currentConsumeItem} onClose={() => setConsumeItem(null)} onSave={consume} />}
-    {calculationOpen && <StockpileCalculationDialog summary={summary} items={state.inventory} household={state.household} targetDays={state.preparedness?.targetDays || 7} onClose={() => setCalculationOpen(false)} onAction={() => { setPage('inventory-category', { target: summary.foodItemsMissingWeight ? 'food' : 'water' }); setCalculationOpen(false); }} today={today} />}
+    {calculationOpen && <StockpileCalculationDialog summary={summary} items={state.inventory} household={state.household} targetDays={state.preparedness?.targetDays || 7} onClose={() => setCalculationOpen(false)} onShop={() => {
+      setCalculationOpen(false);
+      selectTab('買い物');
+      requestAnimationFrame(() => {
+        const heading = document.querySelector('.shopping-list h2');
+        const main = heading?.closest('main');
+        if (!main) return;
+        main.scrollTop += heading.getBoundingClientRect().top - main.getBoundingClientRect().top - 16;
+        heading.focus({ preventScroll: true });
+      });
+    }} onAction={() => { setPage('inventory-category', { target: summary.foodItemsMissingWeight ? 'food' : 'water' }); setCalculationOpen(false); }} today={today} />}
     {budgetOpen && <BudgetPlannerDialog state={state} plan={budgetProjection} setState={setState} onClose={() => setBudgetOpen(false)} />}
     {meaningCategory && <StockpileMeaningDialog category={meaningCategory} onClose={() => setMeaningCategory(null)} />}
   </section>;
@@ -506,10 +523,11 @@ export function RollingStock({ state, summary, transactions, updateInventory, on
   return <section className="wrap page-section rolling-page"><div className="page-title"><div><span className="kicker">CONSUMPTION PLAN</span><h1>ローリングストック消費計画</h1><p>期限が近い物を、期限が来る前に使う順番として整理します。</p></div><button className="secondary-button" onClick={onBack}><ArrowRight className="back-arrow" />{returnLabel}</button></div><aside className="rolling-guide"><b>この画面で行うこと</b><span><CalendarDays />期限順に消費予定を確認する</span><span><Bell />必要な日に再通知を設定する</span><span><RefreshCw />実際に使った時だけ消費として記録する</span></aside><div className="rolling-summary"><span><small>消費時期が到来</small><b>{summary.rotationDueCount}品</b></span><span><small>30日以内に予定</small><b>{upcomingCount}品</b></span><span><small>計画中</small><b>{summary.rotationQueue.length}品</b></span></div>{summary.rotationQueue.length ? <div className="rolling-list card">{summary.rotationQueue.map((entry) => { const reminderMax = entry.nextLot.expiry >= today && entry.nextLot.expiry < maxReminder ? entry.nextLot.expiry : maxReminder; const expired = entry.status === 'expired'; return <article className={`rolling-row rolling-row-full ${entry.status}`} key={entry.key} ref={entry.nextLot.id === targetLotId ? targetRef : null} tabIndex={-1}><span className="rolling-order">{expired ? '期限切れ' : entry.daysToRotate <= 0 ? '消費時期です' : `${entry.daysToRotate}日後に消費`}</span><span><b>{entry.nextLot.name}</b><small>{expiryLabels[normalizeExpiryKind(entry.nextLot.expiryKind)]} {entry.nextLot.expiry}（期限日は変更できません）</small><label className="rolling-reminder"><span>{expired ? '廃棄記録前の確認日' : '消費予定の再通知日'}</span><input type="date" min={today} max={reminderMax} value={entry.nextLot.rotationReminderDate || ''} onChange={(event) => setReminder(entry, event.target.value)} /></label></span><div className="rolling-actions"><button type="button" onClick={() => rotateOne(entry)}>{expired ? <Trash2 /> : <RefreshCw />}1{entry.nextLot.unit}を{expired ? '廃棄' : '消費'}として記録</button></div></article>; })}</div> : <div className="empty-state"><Check /><h3>期限付きの備蓄はありません</h3><p>備蓄品に期限を登録すると、ここへ期限順に表示します。</p></div>}<article className="card operation-panel rolling-history"><div className="section-heading compact"><div><span className="kicker">HISTORY</span><h2>消費履歴</h2></div><History /></div>{rollingHistory.length ? rollingHistory.map((entry) => <div className="history-row" key={entry.id}><span className={`history-type ${entry.type}`}>{entry.type === 'discard' ? '期限切れ・廃棄' : '期限順消費'}</span><span><b>{entry.name}</b><small>{entry.quantityDelta}{entry.unit}・{entry.reason || ''}・{new Date(entry.at).toLocaleString('ja-JP')}</small></span></div>) : <div className="empty-small">消費を記録すると履歴が残ります</div>}</article></section>;
 }
 
-export function StockpileCalculationDialog({ summary, items, household, targetDays, onClose, onAction, today }) {
+export function StockpileCalculationDialog({ summary, items, household, targetDays, onClose, onAction, onShop, today }) {
   const dialogRef = useRef(null);
   useDialogClose(onClose, dialogRef);
-  return <div className="modal-backdrop calculation-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="modal calculation-dialog" role="dialog" aria-modal="true" aria-labelledby="calculation-title"><div className="modal-title"><div><span className="kicker">STOCKPILE REFERENCE</span><h2 id="calculation-title">主要備蓄の参考日数と不足</h2></div><button type="button" aria-label="閉じる" onClick={onClose}><X /></button></div><StockpileDaysPanel summary={summary} items={items} household={household} targetDays={targetDays} onAction={onAction} actionLabel="対象を絞り込む" today={today} /></section></div>;
+  return <div className="modal-backdrop calculation-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="modal calculation-dialog" role="dialog" aria-modal="true" aria-labelledby="calculation-title"><div className="modal-title"><div><span className="kicker">STOCKPILE REFERENCE</span><h2 id="calculation-title">主要備蓄の参考日数と不足</h2></div><button type="button" aria-label="閉じる" onClick={onClose}><X /></button></div><StockpileDaysPanel summary={summary} items={items} household={household} targetDays={targetDays} onAction={onAction} actionLabel="対象を絞り込む" today={today} />
+    {onShop && <button className="primary-button shop-cta" type="button" onClick={onShop}><ShoppingBasket />買い物リストを開く</button>}</section></div>;
 }
 
 function BudgetForecastChart({ projection, budget, duration }) {
@@ -584,6 +602,7 @@ function BudgetPlannerDialog({ state, plan, setState, onClose }) {
   return <div className="modal-backdrop budget-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="modal budget-dialog" role="dialog" aria-modal="true" aria-labelledby="budget-title">
     <div className="modal-title"><div><span className="kicker">ANNUAL PURCHASE PLAN</span><h2 id="budget-title">予算で、いつ何を揃えるか</h2></div><button type="button" aria-label="閉じる" onClick={onClose}><X /></button></div>
     <div className="budget-planner-top"><label className="annual-budget-input"><span>毎年の備蓄予算（円）<small>入力と同時に、グラフと1年後の見込みを更新します。</small></span><input data-dialog-autofocus type="number" min="0" max="10000000" step="1000" value={budget} onChange={(event) => setBudget(Math.min(10000000, Math.max(0, Number(event.target.value) || 0)))} /></label><BudgetForecastChart projection={projection} budget={budget} duration={duration} /></div>
+    <MonthlyPlan {...{plan, budget, setBudget}} />
     <div className="budget-result"><span>備蓄目標<strong>{projection.targetDays}日分</strong></span><span>目標までの概算<strong>{projection.costComplete ? `¥${projection.totalCost.toLocaleString()}` : '単価登録が必要'}</strong></span><span>今年の購入予定<strong>¥{projection.plannedThisYear.toLocaleString()}</strong></span><span>到達目安<strong>{duration}</strong></span></div>
     <section className="annual-purchase-plan" aria-labelledby="purchase-order-title"><header><div><span className="kicker">WHAT TO BUY FIRST</span><h3 id="purchase-order-title">今年、何から買うか</h3></div>{budget > 0 && <span>残り予算 ¥{projection.remainingAnnualBudget.toLocaleString()}</span>}</header>{projection.annualPlan.length ? <ol>{projection.annualPlan.map((item) => {
       const recommendation = item.recommendation;
@@ -762,6 +781,17 @@ export function ItemModal({ item, initialItem, initialCategory, suggestedQuantit
   return <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}><form ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="item-modal-title" onSubmit={(e) => { e.preventDefault(); onSave({ ...form, tier: Math.min(3, Math.max(1, Math.round(safeNumber(form.tier)) || 1)), quantity: safeNumber(form.quantity), target: safeNumber(form.target), price: safeNumber(form.price), volumeMl: safeNumber(form.volumeMl), foodWeightG: safeNumber(form.foodWeightG), packingVolumeMl: safeNumber(form.packingVolumeMl), rotationLeadDays: Number.isFinite(rotationLeadDays) ? Math.min(365, Math.max(0, rotationLeadDays)) : 30 }); }}>
     <div className="modal-title"><div><span className="kicker">STOCK ITEM</span><h2 id="item-modal-title">{item ? '備蓄品を編集' : initialItem ? '新しい期限ロットを追加' : '備蓄品を追加'}</h2></div><button type="button" aria-label="閉じる" onClick={onClose}><X /></button></div>
     {initialItem && <p className="item-lot-note"><AlertTriangle />期限切れ日や購入時期が異なる品を混ぜず、新しく入手した分として登録します。期限を確認してください。</p>}
+    {!item && !initialItem && !form.barcode && <div className="quick-templates" role="group" aria-label="入力ひな型">
+      {[
+        { name: '飲料水 2L', category: 'water', volumeMl: 2000, unit: '本', waterPurpose: 'drinking-cooking' },
+        { name: '保存食', category: 'food', unit: '袋' },
+        { name: '携帯トイレ', category: 'hygiene', unit: '箱' },
+      ].map((t) => <button type="button" key={t.category} onClick={() => setForm((old) => ({
+        ...old, volumeMl: 0, foodWeightG: 0, foodPreparation: 'unknown', waterPurpose: '', toiletUsesPerUnit: 1,
+        expiry: '', expiryKind: 'unknown', expiryMode: 'unknown', ...t,
+      }))}>{t.name}</button>)}
+      <small>ひな型を選び、実物の内容量・回数・期限を確認してください。</small>
+    </div>}
     {!item && <button className="optional-section-toggle" type="button" aria-expanded={scannerOpen} onClick={() => setScannerOpen((open) => !open)}><QrCode />バーコードから入力<span>{scannerOpen ? '閉じる' : 'カメラ・画像・番号'}</span><ChevronRight /></button>}
     {scannerOpen && <div className="optional-section"><BarcodeScanner initialProduct={form.barcode && form.name ? form : null} localProducts={inventory} onBarcode={applyScannedBarcode} onProduct={applyScannedProduct} />
     </div>}

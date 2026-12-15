@@ -78,7 +78,7 @@ export function SetupWizard({ state, setState }) {
       {step === 3 && <div className="setup-step">
         <h1 id="setup-title">集合場所と連絡先</h1>
         <p>{APP_ENVIRONMENT.id === 'personal' ? 'ログイン中に確認できます。未定の場合は後で設定できます。' : '通信が使えないときにも、この端末で確認できます。未定の場合は後で設定できます。'}</p>
-        <div className="setup-contact-fields"><label><span><MapPin />避難・集合場所</span><input autoFocus value={contact.shelter} onChange={(event) => setContact((old) => ({ ...old, shelter: event.target.value }))} placeholder="例：〇〇小学校 体育館" /></label><label><span><Phone />緊急連絡先</span><input inputMode="tel" value={contact.phone} onChange={(event) => setContact((old) => ({ ...old, phone: event.target.value }))} placeholder="例：090-0000-0000" /></label></div>
+        <div className="setup-contact-fields"><label><span><MapPin />家族の集合場所</span><input autoFocus value={contact.meetingPlace} onChange={(event) => setContact((old) => ({ ...old, meetingPlace: event.target.value }))} placeholder="例：〇〇小学校 体育館" /></label><label><span><Phone />緊急連絡先</span><input inputMode="tel" value={contact.phone} onChange={(event) => setContact((old) => ({ ...old, phone: event.target.value }))} placeholder="例：090-0000-0000" /></label></div>
         <div className="setup-actions setup-finish-actions"><button className="secondary-button" type="button" onClick={() => finish(false)}>あとで設定</button><button className="primary-button" type="button" onClick={() => finish(true)}><Check />初期設定を完了</button></div>
         <button className="setup-back-link" type="button" onClick={() => setStep(2)}>目標備蓄日数に戻る</button>
       </div>}

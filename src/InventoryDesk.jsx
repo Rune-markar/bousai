@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { shoppingCandidates } from './shopping.js';
+import { ShoppingList } from './ShoppingList.jsx';
 import { applyStocktake } from './stocktake.js';
 import { findInventoryLots } from './inventorySearch.js';
 
 export function InventoryDesk({
-  state,
+  tab, setTab, projection, state,
   summary,
   setState,
   setModal,
@@ -15,7 +15,6 @@ export function InventoryDesk({
   query,
   setQuery,
 }) {
-  const [tab, setTab] = useState('在庫');
   const [selected, select] = useState('');
   const [place, setPlace] = useState('');
   const [counts, setCounts] = useState({});
@@ -23,9 +22,6 @@ export function InventoryDesk({
   const rows = useMemo(() => tab === '在庫'
     ? findInventoryLots(summary.rows, { query }, descriptions)
     : [], [tab, summary.rows, query, descriptions]);
-  const purchases = useMemo(() => tab === '買い物'
-    ? shoppingCandidates(state, summary)
-    : [], [tab, state, summary]);
   const lot = rows.find((r) => r.id === selected) || rows[0];
   function count(row, value) {
     setCounts((old) => ({
@@ -44,15 +40,15 @@ export function InventoryDesk({
   return (
     <section className="inventory-desk card">
       <div className="desk-tools">
-        <input
+        {tab === '在庫' && <input
           aria-label="全備蓄を検索"
           placeholder="品名・保管場所・バーコードを検索"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-        />
+        />}
         <button onClick={() => setModal('new')}>＋ 新規登録</button>
       </div>
-      <div className="desk-tools">
+      <div className="desk-tools desk-tabs">
         {['在庫', '期限順', '買い物', '履歴', '棚卸し'].map((name) => (
           <button
             key={name}
@@ -105,35 +101,7 @@ export function InventoryDesk({
           )}
         </div>
       )}
-      {tab === '買い物' && (
-        <div>
-          {purchases.map((r) => (
-            <p key={r.key}>
-              {r.name}　{r.quantity}
-              {r.unit}　{r.reasons.join('・')}{' '}
-              <button
-                onClick={() =>
-                  setModal({
-                    newLotFrom: r.lot || {
-                      name: r.name,
-                      category: '',
-                      unit: r.unit,
-                      target: 0,
-                      quantity: 1,
-                    },
-                    suggestedQuantity: r.quantity,
-                    purchase: true,
-                    requests: r.requests,
-                  })
-                }
-              >
-                購入して入庫
-              </button>
-            </p>
-          ))}
-          {!purchases.length && '購入候補はありません'}
-        </div>
-      )}
+      {tab === '買い物' && <ShoppingList key={today + (state.transactions[0]?.id || '')} {...{ state, summary, projection, today, setModal, setState, setToast }} />}
       {tab === '棚卸し' && (
         <form
           onSubmit={(e) => {

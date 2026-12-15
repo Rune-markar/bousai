@@ -1,3 +1,4 @@
+import { placeSummary } from './householdPlan.js';
 import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, ClipboardList, Droplets, Heart, Lightbulb, MapPin, PackagePlus, Phone, ShieldAlert, ShieldCheck, ShoppingBasket, Sparkles, Toilet, Users, X, Zap } from 'lucide-react';
 import { MAX_STOCKPILE_TARGET_DAYS, normalizeStockpileTargetDays, portableToiletItemKind } from './domain.js';
@@ -104,7 +105,7 @@ export function Dashboard({ state, summary, setState, setPage, onRegister, power
   ].filter(Boolean);
   const calculationCaveat = calculationCaveats.join('。');
   const stockpileDescription = `生活継続の目安 ${formatDays(stockpileDays)}日分。${targetStatus}。水・食料・携帯トイレのうち最短${calculationCaveat ? `。${calculationCaveat}` : ''}`;
-  const shelterName = String(state.contact?.shelter || '').trim();
+  const shelterName = placeSummary(state.contact).brief;
   const resources = [
     { key: 'water', label: '水', category: 'water', days: summary.waterDays, Icon: Droplets },
     { key: 'food', label: '食料', category: 'food', days: summary.foodDays, Icon: ShoppingBasket },
@@ -185,10 +186,10 @@ export function Dashboard({ state, summary, setState, setPage, onRegister, power
 
     <nav className="home-secondary-links" aria-label="ホームのクイック操作">
       <button type="button" ref={powerEntryRef} aria-label="停電時の電力を設計" onClick={() => setPage('power')}><span><Zap /></span><b>電力設計</b><ChevronRight /></button>
-      <button type="button" aria-label="備えの計画を見る" onClick={() => setPage('roadmap')}><span><ClipboardList /></span><b>備えの計画</b><ChevronRight /></button>
+      <button type="button" aria-label="防災力ロードマップを見る" onClick={() => setPage('roadmap')}><span><ClipboardList /></span><b>防災力ロードマップ</b><ChevronRight /></button>
     </nav>
     <p className="home-safety-note"><ShieldAlert />危険時は備蓄より身の安全と、自治体などの公的情報を優先してください。</p>
-    {shortageOpen && <StockpileCalculationDialog summary={summary} items={state.inventory} household={state.household} targetDays={defense.targetDays} today={today} onClose={() => setShortageOpen(false)} onAction={() => { setShortageOpen(false); setPage('inventory-category', { target: shortestResource.category }); }} />}
+    {shortageOpen && <StockpileCalculationDialog summary={summary} items={state.inventory} household={state.household} targetDays={defense.targetDays} today={today} onClose={() => setShortageOpen(false)} onShop={() => setPage('inventory', { target: 'shopping' })} onAction={() => { setShortageOpen(false); setPage('inventory-category', { target: shortestResource.category }); }} />}
     {targetOpen && <TargetDaysDialog value={defense.targetDays} onClose={() => setTargetOpen(false)} onSave={(value) => { setTargetDays(value); setTargetOpen(false); }} />}
     {shelterOpen && <ShelterInfoDialog contact={state.contact} onClose={() => setShelterOpen(false)} onOpenPlan={() => { setShelterOpen(false); setPage('plan'); }} />}
   </section>;
@@ -196,11 +197,13 @@ export function Dashboard({ state, summary, setState, setPage, onRegister, power
 
 function ShelterInfoDialog({ contact, onClose, onOpenPlan }) {
   const dialogRef = useRef(null);
-  const shelterName = String(contact?.shelter || '').trim();
+  const { rows } = placeSummary(contact);
   useDialogClose(onClose, dialogRef);
   return <div className="modal-backdrop shelter-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="modal compact-modal shelter-dialog" role="dialog" aria-modal="true" aria-labelledby="shelter-dialog-title">
     <div className="modal-title"><div><span className="kicker">EVACUATION PLACE</span><h2 id="shelter-dialog-title">避難先候補の情報</h2></div><button type="button" aria-label="避難先情報を閉じる" onClick={onClose}><X /></button></div>
-    <div className={`shelter-dialog-readout${shelterName ? '' : ' missing'}`}><span><MapPin /></span><div><small>登録している避難・集合場所</small><strong>{shelterName || 'まだ登録されていません'}</strong></div></div>
+    {rows.length ? rows.map(({label, value}, i) =>
+      <div className="shelter-dialog-readout" key={i}><MapPin /><div><small>{label}</small><strong className="place-value">{value}</strong></div></div>
+    ) : <div className="shelter-dialog-readout missing">まだ登録されていません</div>}
     <p><ShieldAlert />災害の種類や開設状況によって適切な避難先は変わります。この登録だけで判断せず、自治体などの最新情報を確認してください。</p>
     {contact?.phone && <div className="shelter-contact"><Phone /><span><small>緊急連絡先</small><b>{contact.phone}</b></span></div>}
     <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>閉じる</button><button type="button" className="primary-button" onClick={onOpenPlan}><ClipboardList />緊急メモで確認・編集</button></div>

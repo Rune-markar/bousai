@@ -6,6 +6,7 @@ import PasskeyGate from './PasskeyGate.jsx';
 import './styles.css';
 import './footer.css';
 import './home.css';
+import './household.css';
 import { registerSW } from 'virtual:pwa-register';
 import { APP_ENVIRONMENT } from './appEnvironment.js';
 

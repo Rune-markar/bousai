@@ -1,5 +1,5 @@
 import { getLoadout } from './loadouts.js';
-import { redistributeProductTargets, uid } from './domain.js';
+import { redistributeProductTargets, uid, stockpileBudgetProjection, portableToiletUnitUses, portableToiletItemKind, isDrinkingCookingWater } from './domain.js';
 import { createTransaction, normalizeInventoryItem } from './state.js';
 import { sharedProductFields } from './inventoryReview.js';
 
@@ -51,7 +51,7 @@ export function shoppingCandidates(state, summary) {
 
 // Receiving an item is one update: inventory, lot targets, history and the
 // explicitly fulfilled shopping requests change together.
-export function receiveLot(state, values, { sourceLot, requests = [], today, note, purchased = false }) {
+export function receiveLot(state, values, { sourceLot, shoppingKey, requests = [], today, note, purchased = false }) {
   const sameBarcode = sourceLot && String(values.barcode || '') === String(sourceLot.barcode || '');
   const productId = sameBarcode && sourceLot.productId ? sourceLot.productId : values.barcode ? 'gtin:' + values.barcode : 'manual:' + uid();
   const created = normalizeInventoryItem({ ...values, productId, id: uid() }, state.inventory.length);
@@ -71,5 +71,48 @@ export function receiveLot(state, values, { sourceLot, requests = [], today, not
     familyItems: (state.preparedness.familyItems || []).map((r) => familyIds.has(r.id) ? { ...r, needsPurchase: false } : r),
   } : state.preparedness;
   const transaction = createTransaction('add', created, created.quantity, note, purchased ? { source: 'shopping', purchaseTotal: created.quantity * created.price } : {});
-  return { ...state, preparedness, inventory, transactions: [transaction, ...state.transactions].slice(0, 500) };
+  const householdTools = purchased && shoppingKey && state.householdTools?.shopping
+    ? { ...state.householdTools, shopping: state.householdTools.shopping.map((entry) =>
+      entry.key === shoppingKey ? { ...entry, count: Math.max(0, entry.count - created.quantity) } : entry) }
+    : state.householdTools;
+  return { ...state, householdTools, preparedness, inventory, transactions: [transaction, ...state.transactions].slice(0, 500) };
+}
+
+// Start with explicit requests and product minimums. Project their replacement
+// packages only in memory, then top up the remaining household gap once.
+export function householdShopping(state, summary, projection, today) {
+  const rows = shoppingCandidates(state, summary);
+  const products = new Map(rows.map((row) => [row.key, row]));
+  const pending = rows.filter(({ lot }) => lot && !lot.needsVerification && lot.verificationStatus !== 'needs-review')
+    .map(({ lot, quantity }) => ({ ...lot, quantity, expiry: today }));
+  const remaining = pending.length
+    ? stockpileBudgetProjection([...state.inventory, ...pending], state.household, projection.targetDays, 0, today)
+    : projection;
+  const lots = new Map(summary.rows.map((lot) => [lot.id, lot]));
+  const unmatched = [];
+  for (const resource of remaining.purchasePlan) {
+    const { key, missing, recommendation } = resource;
+    let parts = recommendation?.components || (recommendation ? [recommendation] : []);
+    if (!parts.length) {
+      // Unknown prices do not prevent counting packages. Never assume a
+      // partial toilet component by itself is a complete kit.
+      const amount = (r) => key === 'water' ? (isDrinkingCookingWater(r) ? r.volumeMl : 0)
+        : key === 'food' ? (r.category === 'food' ? r.foodWeightG : 0)
+          : portableToiletItemKind(r) === 'kit' ? portableToiletUnitUses(r) : 0;
+      const template = summary.rows.find((r) => !r.needsVerification && !r.isExpired && amount(r) > 0);
+      if (template) parts = [{ itemId: template.id, quantity: Math.ceil(missing / amount(template)) }];
+    }
+    if (!parts.length) unmatched.push(resource);
+    for (const part of parts) {
+      const lot = lots.get(part.itemId);
+      if (!lot) continue;
+      const product = 'stock:' + lot.productId;
+      const row = products.get(product) || { key: product, lot, name: lot.name, unit: lot.unit, quantity: 0, reasons: [], requests: [] };
+      row.lot = lot;
+      row.quantity += part.quantity;
+      row.reasons.push(projection.targetDays + '日目標の不足');
+      products.set(product, row);
+    }
+  }
+  return { rows: [...products.values()], unmatched };
 }

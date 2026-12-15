@@ -1,3 +1,4 @@
+import { normalizeHouseholdTools } from './householdTools.js';
 import { normalizeDestinations, normalizeExpiryKind, normalizeFamilyItems } from './householdPlan.js';
 import { CATEGORY_META, createInitialInventory, daysFromNow, isValidLocalDate, localDateKey, MAX_STOCKPILE_TARGET_DAYS, normalizeStockpileTargetDays, uid } from './domain.js';
 import { createDefaultPowerPlan, normalizePowerPlan } from './power.js';
@@ -12,7 +13,7 @@ export function configureAccountStorage(userId) {
   RECOVERY_KEY_PREFIX = `${STORAGE_KEY}-recovery`;
 }
 
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 
 const PRODUCT_LOT_SCHEMA_VERSION = 15;
 
@@ -248,6 +249,7 @@ export function createDefaultState() {
     selectedCharacter: 'hikari',
     characterAffinity: { akane: 0, yui: 0, riko: 0, hikari: 0, noa: 0 },
     dialogueLog: [],
+    householdTools: normalizeHouseholdTools(),
     powerPlan: createDefaultPowerPlan(),
   };
 }
@@ -367,6 +369,7 @@ export function normalizeState(input) {
     selectedCharacter: ['akane', 'yui', 'riko', 'hikari', 'noa'].includes(input.selectedCharacter) ? input.selectedCharacter : 'hikari',
     characterAffinity: Object.fromEntries(['akane', 'yui', 'riko', 'hikari', 'noa'].map((id) => [id, boundedNumber(input.characterAffinity?.[id], 0, 100, 0)])),
     dialogueLog: Array.isArray(input.dialogueLog) ? input.dialogueLog.map(normalizeDialogueEntry).filter(Boolean).slice(0, 100) : [],
+    householdTools: normalizeHouseholdTools(input.householdTools),
     powerPlan: normalizePowerPlan(input.powerPlan || fallback.powerPlan),
   };
 }

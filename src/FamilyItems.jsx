@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { localDateKey, uid } from './domain.js';
 export function FamilyItems({ state, setState }) {
+  const [filter, setFilter] = useState('');
+  const members = [...new Set((state.preparedness.familyItems || []).map((item) => item.member || '共用'))];
+  const [member, setMember] = useState('');
   const [name, rename] = useState(''),
     [location, locate] = useState(''),
     [bag, assign] = useState('bag-primary');
@@ -13,7 +16,7 @@ export function FamilyItems({ state, setState }) {
       },
     }));
   return (
-    <details className="card">
+    <details className="card family-items">
       <summary>家族の必需品・収納確認</summary>
       <form
         onSubmit={(e) => {
@@ -24,6 +27,7 @@ export function FamilyItems({ state, setState }) {
             {
               id: uid(),
               name: name.trim(),
+              member: member.trim(),
               location,
               bag,
               checkedAt: '',
@@ -31,8 +35,10 @@ export function FamilyItems({ state, setState }) {
             },
           ]);
           rename('');
+          setFilter('');
         }}
       >
+        <label>対象の家族・ペット（任意）<input maxLength={40} value={member} placeholder="例　子ども・祖父・猫" onChange={(e) => setMember(e.target.value)} /></label>
         <label>
           必需品名
           <input
@@ -54,9 +60,14 @@ export function FamilyItems({ state, setState }) {
         </label>
         <button>追加</button>
       </form>
-      {(state.preparedness.familyItems || []).map((item) => (
+      {members.length > 1 && <label>対象で絞り込み
+        <select value={members.includes(filter) ? filter : ''} onChange={(e) => setFilter(e.target.value)}>
+          <option value="">全員</option>{members.map((name) => <option key={name}>{name}</option>)}
+        </select>
+      </label>}
+      {(state.preparedness.familyItems || []).filter((item) => members.length < 2 || !members.includes(filter) || (item.member || '共用') === filter).map((item) => (
         <p key={item.id}>
-          {item.name} ／ {item.location} ／{' '}
+          <b>{item.member || '共用'}</b>　{item.name} ／ {item.location} ／{' '}
           {item.bag === 'bag-primary' ? '一次' : '二次'}{' '}
           <button
             onClick={() =>

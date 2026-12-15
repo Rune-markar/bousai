@@ -1,3 +1,5 @@
+import { HouseholdLinks, HouseholdPage, householdPages } from './HouseholdPages.jsx';
+import { recordDay } from './householdTools.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Bell, BookOpen, Box, Check, ClipboardList, Download, Home, Plus, QrCode, RefreshCw, Settings, ShieldAlert, WifiOff } from 'lucide-react';
@@ -27,7 +29,7 @@ const nav = [
   { id: 'plan', label: '緊急メモ', icon: ClipboardList },
 ];
 
-const pageIds = new Set([...nav.map(({ id }) => id), 'learn', 'disasters', 'bags', 'roadmap', 'power', 'rolling', 'stockpile-skills', 'inventory-category']);
+const pageIds = new Set([...Object.keys(householdPages), ...nav.map(({ id }) => id), 'learn', 'disasters', 'bags', 'roadmap', 'power', 'rolling', 'stockpile-skills', 'inventory-category']);
 
 const inventoryCategoryRoute = () => {
   const match = window.location.hash.replace(/^#\/?/, '').match(/^inventory-category\/([^/]+)$/);
@@ -90,6 +92,15 @@ function App({ initialState, onStateChange } = {}) {
   const latestStateRef = useRef(state);
   latestStateRef.current = state;
   const summary = useMemo(() => inventorySummary(state.inventory, state.household, currentDay), [state.inventory, state.household, currentDay]);
+  useEffect(() => {
+    if (!state.onboarding?.completed || state.storageRecovery?.blocked || storageSyncConflict) return;
+    setState((old) => {
+      if (old.inventory !== state.inventory || old.household !== state.household) return old;
+      const tools = old.householdTools;
+      const history = recordDay(tools?.history || [], summary, old.household, currentDay);
+      return history === tools?.history ? old : { ...old, householdTools: { ...tools, history } };
+    });
+  }, [summary, currentDay, state.inventory, state.household, state.onboarding?.completed, state.storageRecovery?.blocked, storageSyncConflict]);
   const visitChecked = useRef(false);
   const powerEntryRef = useRef(null);
   const stockpileSkillEntryRef = useRef(null);
@@ -419,7 +430,7 @@ function App({ initialState, onStateChange } = {}) {
   }, [onboardingActive]);
   const backgroundA11y = onboardingActive || recoveryBlocked ? { 'aria-hidden': true, inert: true } : {};
   const chromeA11y = onboardingActive || recoveryBlocked || page === 'stockpile-skills' ? { 'aria-hidden': true, inert: true } : {};
-  const navigationPage = ['inventory-category','rolling'].includes(page) ? 'inventory' : ['learn','disasters','bags','roadmap','stockpile-skills','power'].includes(page) ? 'planning' : page;
+  const navigationPage = ['inventory-category','rolling'].includes(page) ? 'inventory' : [...Object.keys(householdPages),'learn','disasters','bags','roadmap','stockpile-skills','power'].includes(page) ? 'planning' : page;
   const persistenceAlert = !recoveryBlocked && (storageSyncConflict ? <section className="storage-persistence-alert storage-sync-conflict" role="alert">
     <AlertTriangle />
     <span><b>{storageSyncDeleted ? '別のタブで保存データが削除されました' : '別のタブで保存データが変更されました'}</b><small>{storageSyncDeleted ? 'このタブのデータは保持しています。先にファイル保存してから、この内容を端末へ戻してください。' : 'このタブからは上書きしていません。先に現在データをファイル保存してから、別タブの最新データを読み込んでください。'}</small></span>
@@ -447,9 +458,12 @@ function App({ initialState, onStateChange } = {}) {
       </header>
 
       <main key={`main-${stateViewRevision}`} ref={mainRef} {...backgroundA11y}>
-        {page === 'planning' && <section className="wrap page-section"><h1>備えの計画</h1><nav className="desk-tools" aria-label="計画の種類">{Object.entries({disasters:'災害対策',roadmap:'ロードマップ',bags:'避難バッグ',power:'電力設計',learn:'知る','stockpile-skills':'備蓄スキルツリー'}).map(([id,label])=><button key={id} onClick={()=>setPage(id)}>{label}</button>)}</nav><EmergencyPlan planning state={state} summary={summary} /></section>}
+        {Object.hasOwn(householdPages, page) && <HouseholdPage {...{ page, state, setState, summary, setPage, setModal }} today={currentDay} />}
+        {page === 'planning' && <section className="wrap page-section household-hub"><h1>備えの計画</h1>
+          <HouseholdLinks {...{ state, summary, setPage }} today={currentDay} />
+          <h2>対策と学習</h2><nav className="desk-tools" aria-label="計画の種類">{Object.entries({disasters:'災害対策',roadmap:'ロードマップ',bags:'避難バッグ',power:'電力設計',learn:'知る','stockpile-skills':'備蓄スキルツリー'}).map(([id,label])=><button key={id} onClick={()=>setPage(id)}>{label}</button>)}</nav><EmergencyPlan planning state={state} summary={summary} /></section>}
         {page === 'home' && <Dashboard state={state} summary={summary} setState={setState} setPage={setPage} onRegister={() => { setPage('inventory'); setModal('new'); }} powerEntryRef={powerEntryRef} today={currentDay} />}
-        {page === 'inventory' && <Inventory openData={pageTarget === 'data'} {...queryProps} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
+        {page === 'inventory' && <Inventory openShopping={pageTarget === 'shopping'} openData={pageTarget === 'data'} {...queryProps} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
         {page === 'inventory-category' && <Inventory {...queryProps} categoryKey={pageTarget} state={state} summary={summary} transactions={state.transactions} setModal={setModal} updateInventory={updateInventory} setState={setState} setToast={setToast} setPage={setPage} skillEntryRef={stockpileSkillEntryRef} today={currentDay} onStateReplaced={discardLocalDrafts} latestStateRef={latestStateRef} />}
         {page === 'stockpile-skills' && !onboardingActive && <StockpileSkillsPage state={state} summary={summary} setState={setState} setToast={setToast} onClose={() => setPage(returnPage.current?.page || 'inventory', { replace: true, target: returnPage.current?.target })} today={currentDay} />}
         {page === 'bags' && <EvacuationBags state={state} setState={setState} setToast={setToast} setPage={setPage} today={currentDay} />}
@@ -485,7 +499,7 @@ function App({ initialState, onStateChange } = {}) {
           const sourceLot = modal?.newLotFrom || null;
           const note = sourceLot ? '新しい期限ロットとして補充' : values.barcode ? 'バーコードから登録' : '手入力で登録';
           setState((old) => receiveLot(old, values, {
-            sourceLot, today: currentDay, note, purchased: Boolean(modal?.purchase), requests: modal?.requests,
+            sourceLot, today: currentDay, note, purchased: Boolean(modal?.purchase), shoppingKey: modal?.shoppingKey, requests: modal?.requests,
           }));
           setToast('新しい期限ロットを追加しました');
           setModal(null);
