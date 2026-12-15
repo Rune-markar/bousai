@@ -53,6 +53,25 @@ describe('account data synchronization', () => {
     });
     expect(screen.getByText('サーバーのデータを開く').disabled).toBe(true);
   });
+  it('clears the saved tab copy when leaving but retains unsent edits', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ revision: 2, state: createDefaultState() })));
+    const first = render(<AccountWorkspace user={user} onAuthLost={vi.fn()} />);
+    await screen.findByText('編集');
+    first.unmount();
+    expect(sessionStorage.getItem(draftKey)).toBeNull();
+    const second = render(<AccountWorkspace user={user} onAuthLost={vi.fn()} />);
+    fireEvent.click(await screen.findByText('編集'));
+    second.unmount();
+    expect(JSON.parse(sessionStorage.getItem(draftKey))).toMatchObject({ dirty: true, state: { household: 7 } });
+  });
+  it('explains the size limit without dropping the draft or reporting success', async () => {
+    vi.stubGlobal('fetch', vi.fn((url, options) => Promise.resolve(options.method === 'PUT' ? response({ error: 'body_too_large' }, 413) : response({ revision: 1, state: createDefaultState() }))));
+    render(<AccountWorkspace user={user} onAuthLost={vi.fn()} />);
+    fireEvent.click(await screen.findByText('編集'));
+    await screen.findByText(/保存できる容量/);
+    expect(screen.getByText('このタブの変更を保存')).toBeTruthy();
+    expect(JSON.parse(sessionStorage.getItem(draftKey)).dirty).toBe(true);
+  });
   it('does not mount stale drafts or overwrite newer server data on reload', async () => {
     sessionStorage.setItem(draftKey, JSON.stringify({ revision: 1, dirty: true, state: { ...createDefaultState(), household: 9 } }));
     const fetcher = vi.fn().mockResolvedValue(response({ revision: 2, state: createDefaultState() })); vi.stubGlobal('fetch', fetcher);

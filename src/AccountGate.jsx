@@ -37,11 +37,11 @@ export default function AccountGate() {
     try { setSession(await accountRequest('status')); setError(''); }
     catch { setSession((current) => current?.user && current.expiresAt > Date.now() ? current : { user: null }); setError('接続できません。通信を確認して再接続してください。'); }
   }, []);
-  const lost = useCallback(() => { setSession({ user: null }); setError('ログインし直してください。未送信の変更はこのタブに残っています。'); }, []);
+  const lost = useCallback(() => { setRecoveryCode(''); setSession({ user: null }); setError('ログインし直してください。未送信の変更はこのタブに残っています。'); }, []);
   useEffect(() => {
     refresh();
     const check = () => { if (!busyRef.current && document.visibilityState === 'visible') refresh(); };
-    const changed = (event) => { if (event.key === 'sonae-account-session-change') { setSession(null); refresh(); } };
+    const changed = (event) => { if (event.key === 'sonae-account-session-change') { setRecoveryCode(''); setSession(null); refresh(); } };
     window.addEventListener('online', check); window.addEventListener('focus', check);
     document.addEventListener('visibilitychange', check); window.addEventListener('storage', changed);
     return () => { window.removeEventListener('online', check); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); window.removeEventListener('storage', changed); };
@@ -57,7 +57,7 @@ export default function AccountGate() {
     busyRef.current = true; setBusy(true); setError('');
     try {
       if (action === 'logout') {
-        await accountRequest('logout', { method: 'POST' }); setSession({ user: null }); setRecoveryCode(''); setMode('login'); announce(); return;
+        await accountRequest('logout', { method: 'POST' }); setSession({ user: null }); setRecoveryCode(''); setMode('login'); setName(''); announce(); return;
       }
       if (action === 'login') {
         const optionsJSON = await accountRequest('authenticate/options', { method: 'POST' });
@@ -89,8 +89,13 @@ export default function AccountGate() {
     <AccountWorkspace key={session.user.id} user={session.user} onAuthLost={lost} />
   </>;
   return <main className="passkey-screen"><section className="passkey-card">
+    <small>そなえメモ　個人用</small>
     <h1>{mode === 'signup' ? '自分のページを作る' : mode === 'recovery' ? 'パスキーを再登録' : '自分のページへ'}</h1>
-    <p>備蓄・家族・緊急連絡先を、自分のアカウントで管理できます。スマホや別端末でも同じパスキーで開けます。</p>
+    <p>{mode === 'recovery'
+      ? '新しいパスキーを作成すると、以前のパスキーと復旧コードは使えなくなり、他の端末もログアウトします。'
+      : mode === 'signup'
+        ? '表示名にはニックネームが使えます。別端末で登録済みの方は、ログインすると以前の備蓄を開けます。'
+        : '登録したパスキーで、スマホや別の端末からも自分の備蓄を開けます。'}</p>
     {!supported && <p className="passkey-error" role="alert">HTTPSのURLをSafariまたはChromeで開いてください。アプリ内ブラウザでは利用できない場合があります。</p>}
     {error && <p className="passkey-error" role="alert">{error}<button onClick={refresh}>再接続</button></p>}
     <form className="passkey-register-form" onSubmit={(event) => { event.preventDefault(); perform(mode); }}>
@@ -100,7 +105,11 @@ export default function AccountGate() {
     </form>
     <button className="secondary-button passkey-action" disabled={busy} onClick={() => { setError(''); setMode(mode === 'login' ? 'signup' : 'login'); }}>{mode === 'login' ? 'はじめての方 · 新規登録' : 'ログインに戻る'}</button>
     {mode === 'login' && <button className="account-text-button" onClick={() => setMode('recovery')}>パスキーを失った方</button>}
-    <p className="passkey-boundary">データはユーザーごとにサーバーへ保存します。このタブには未送信の変更を一時保存します。以前のローカル版のデータは、登録後にJSONバックアップから取り込めます。</p>
+    <details className="passkey-recovery">
+      <summary>保存先・デモからの引き継ぎ</summary>
+      <p>連絡先や収納写真を含むデータを、アカウントごとにサーバーに保存します。運用管理者は保存内容を読み取れます。共有端末では「サーバーに保存済み」を確認し、ログアウトしてタブを閉じてください。</p>
+      <p>デモやローカル版のデータは自動移行されません。元の画面でJSONを保存し、ログイン後にオプションの「バックアップ・復元」から取り込めます。</p>
+    </details>
   </section></main>;
 }
 
@@ -153,6 +162,11 @@ export function AccountWorkspace({ user, onAuthLost }) {
       if (!alive.current) return;
       if (error.status === 401 || error.message === 'account_changed') { onAuthLost(); return; }
       stopped.current = true;
+      if (error.status === 413) {
+        setProblem('save');
+        setNotice('保存できる容量（2MiB）を超えました。このタブの変更を保存してから写真などを減らし、再試行してください。');
+        return;
+      }
       setProblem(error.status === 409 ? 'conflict' : 'save');
       setNotice(error.status === 409 ? '別端末の変更と競合しました。このタブの変更を保存してからサーバーのデータを読み直してください。' : 'サーバーに未送信です。このタブを閉じず、接続後に再送信してください。');
     } finally {
@@ -164,8 +178,16 @@ export function AccountWorkspace({ user, onAuthLost }) {
     alive.current = true; load();
     const unload = (event) => { if (snapshot.current?.dirty) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', unload);
-    return () => { alive.current = false; clearTimeout(timer.current); window.removeEventListener('beforeunload', unload); };
-  }, [load]);
+    return () => {
+      alive.current = false;
+      clearTimeout(timer.current);
+      window.removeEventListener('beforeunload', unload);
+      // A confirmed server copy is unnecessary after logout. Keep unsent edits for re-login.
+      if (snapshot.current?.dirty === false) {
+        try { sessionStorage.removeItem(key); } catch { /* Storage may have been disabled. */ }
+      }
+    };
+  }, [key, load]);
   const changed = useCallback((state) => {
     const raw = JSON.stringify(state);
     if (!snapshot.current) return;
@@ -174,9 +196,11 @@ export function AccountWorkspace({ user, onAuthLost }) {
       return;
     }
     lastRaw.current = raw;
+    setDownloaded(false);
     snapshot.current = { ...snapshot.current, state, dirty: true };
     try { sessionStorage.setItem(key, JSON.stringify(snapshot.current)); }
     catch { stopped.current = true; setProblem('save'); setNotice('このタブにも保存できません。変更をファイルへ保存してください。'); return; }
+    if (stopped.current) return;
     setNotice('未送信の変更があります');
     clearTimeout(timer.current); timer.current = setTimeout(flush, 400);
   }, [key, flush]);

@@ -3,7 +3,7 @@
 スマホ・複数ユーザー向けの個人用サイトは `personal` モードで配信します。各ユーザーがパスキーで新規登録し、自分のページへログインします。備蓄・家族・緊急連絡先はユーザー別にサーバーへ保存され、別端末からも同じアカウントで利用できます。
 
 - [家族の点検・買い物・写真・訓練の使い方](docs/household-tools.md)
-- 個人用の起動・HTTPS公開手順：[個人用サイトの運用](docs/personal-hosting.md)
+- 個人用の起動・HTTPS公開手順：[個人用サイトの運用・Docker](docs/personal-hosting.md) ／ [Cloudflare Workers](docs/personal-workers.md)
 - 公開デモは別環境です。GitHubのRepository variable `PERSONAL_APP_URL` に個人用のHTTPS URLを設定してデモをビルドすると、「個人用を開く」が表示されます。
 - 以下の従来のローカル起動は一人用です。既存データは自動移行せず、本人がJSONバックアップを個人用へ取り込みます。
 

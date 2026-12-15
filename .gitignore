@@ -8,3 +8,6 @@ output/
 dist-personal/
 .env*
 !.env.demo
+
+.wrangler/
+.dev.vars*

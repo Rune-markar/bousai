@@ -25,6 +25,7 @@
     "remote:guard-deploy": "node scripts/remote-environment.mjs guard-deploy",
     "dev:personal": "vite --host 127.0.0.1 --mode personal",
     "build:personal": "vite build --mode personal",
+    "check:personal": "node scripts/check-personal.mjs",
     "start:personal": "node scripts/start-personal.mjs"
   },
   "dependencies": {

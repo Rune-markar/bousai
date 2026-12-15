@@ -2,6 +2,8 @@
 
 同じHTTPS URLを全員が開き、それぞれのパスキーで自分のページへログインする。表示名は重複してよい。URLにユーザーIDや復旧コードを埋め込まない。個人ページは公開プロフィールではない。
 
+公開先の構成はDocker Composeと[Cloudflare Workers版](personal-workers.md)から選べる。以下のHTTPS配信・保存先の記述はDocker版を対象にしている。
+
 ## 通常操作
 
 1. 個人用URLをSafari／Chromeで開く。「はじめての方 · 新規登録」で表示名を入力し、パスキーを作成する。
@@ -55,7 +57,7 @@ docker compose -f compose.personal.yml up -d --build
 
 Caddyはホスト名に対して証明書を取得し、HTTPをHTTPSへ転送する。アプリの4175番ポートはホストへ公開しない。既存の80／443サービスがあるホストでは競合するため、既存のリバースプロキシへ統合する。
 
-4. `https://対象ドメイン/api/account/status` が200で未ログインを返すことを確認し、スマホで新規登録・保存・ログアウト・再ログインまで確認する。
+4. `npm run check:personal -- "https://${SONAE_DOMAIN}/"` で配信と未ログイン時の状態を確認し、スマホで新規登録・保存・ログアウト・再ログインまで確認する。
 5. GitHub Repository variable `PERSONAL_APP_URL` に `https://対象ドメイン/` を設定してデモを再ビルド・公開する。デモから「個人用を開く」で移動できる。未設定の場合は「公開準備中」と表示する。
 
 ビルド時のリンクだけを個別に検証する場合は `VITE_PERSONAL_APP_URL=https://対象ドメイン/ APP_BASE=/bousai/ npm run build:demo` を使う。
