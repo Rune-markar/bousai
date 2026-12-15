@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
-import React, { StrictMode, useEffect } from 'react';
+import React, { StrictMode, useEffect, useState } from 'react';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultState } from './state.js';
 import { AccountWorkspace } from './AccountGate.jsx';
 
 vi.mock('./App.jsx', () => ({ default: function MockApp({ initialState, onStateChange }) {
-  useEffect(() => { onStateChange(initialState); }, [initialState, onStateChange]);
-  return <div><p>世帯人数:{initialState.household}</p><button onClick={() => onStateChange({ ...initialState, household: 7 })}>編集</button></div>;
+  // Mirror App's single effect so a pending mount cannot report stale state after a click.
+  const [state, setState] = useState(initialState);
+  useEffect(() => { onStateChange(state); }, [state, onStateChange]);
+  return <div><p>世帯人数:{state.household}</p><button onClick={() => setState({ ...state, household: 7 })}>編集</button></div>;
 } }));
 const user = { id: 'a'.repeat(32), name: 'A' };
 const draftKey = `sonae-account-draft-${user.id}`;
@@ -46,7 +48,9 @@ describe('account data synchronization', () => {
     render(<AccountWorkspace user={user} onAuthLost={vi.fn()} />);
     fireEvent.click(await screen.findByText('編集'));
     await screen.findByText('別端末の変更と競合しました。このタブの変更を保存してからサーバーのデータを読み直してください。');
-    expect(JSON.parse(sessionStorage.getItem(draftKey)).state.household).toBe(7);
+    expect(JSON.parse(sessionStorage.getItem(draftKey))).toMatchObject({
+      dirty: true, revision: 3, state: { household: 7 },
+    });
     expect(screen.getByText('サーバーのデータを開く').disabled).toBe(true);
   });
   it('does not mount stale drafts or overwrite newer server data on reload', async () => {
