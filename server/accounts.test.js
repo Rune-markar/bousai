@@ -2,6 +2,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAccountHandler } from './accounts.mjs';
 import { createAppServer } from '../server.mjs';
 import { createDefaultState } from '../src/state.js';
 
@@ -62,6 +63,32 @@ describe('account authorization and persistence', () => {
     expect((await login(anotherDevice, alice.user, 'alice-key')).status).toBe(200);
     expect((await anotherDevice.call('data', 'GET', undefined, alice.user.id)).body.state.household).toBe(7);
     expect((await anotherDevice.call('data', 'GET', undefined, alice.user.id)).headers.get('cache-control')).toBe('no-store');
+  });
+  it('preserves a Japanese name split across request chunks', async () => {
+    const handler = createAccountHandler({ directory, origin });
+    const bytes = Buffer.from(JSON.stringify({ name: '家族用' }));
+    const split = bytes.indexOf('家') + 1;
+    const req = {
+      method: 'POST', headers: { origin }, socket: {},
+      async *[Symbol.asyncIterator]() { yield bytes.subarray(0, split); yield bytes.subarray(split); },
+    };
+    const res = { setHeader: vi.fn(), end: vi.fn() };
+    await handler(req, res, '/api/account/register/options');
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.end.mock.calls[0][0]).user.name).toMatch(/^家族用 /);
+  });
+  it('round trips a large household record with six photo entries and Japanese notes', async () => {
+    const a = client();
+    const { user } = await register(a, '家族', 'photo-key');
+    const state = createDefaultState();
+    state.contact.note = '家族の連絡先と集合場所'.repeat(3200);
+    state.householdTools.photos = Array.from({ length: 6 }, (_, i) => ({
+      place: '棚' + i, image: 'data:image/jpeg;base64,/9j/' + 'A'.repeat(60000),
+    }));
+    expect((await a.call('data', 'PUT', { revision: 0, state }, user.id)).status).toBe(200);
+    const saved = (await a.call('data', 'GET', undefined, user.id)).body.state;
+    expect(saved.contact.note === state.contact.note).toBe(true);
+    expect(saved.householdTools.photos).toEqual(state.householdTools.photos);
   });
   it('refuses stale revisions instead of overwriting another device', async () => {
     const a = client(); const { user } = await register(a, 'A', 'a-key');

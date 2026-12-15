@@ -17,13 +17,14 @@ const write = (path, value) => {
 };
 const cookies = (req, key) => String(req.headers.cookie || '').split(';').map((v) => v.trim()).find((v) => v.startsWith(`${key}=`))?.slice(key.length + 1);
 const bodyOf = async (req, limit = 256 * 1024) => {
-  let body = ''; let bytes = 0;
+  const chunks = []; let bytes = 0;
   for await (const part of req) {
     bytes += part.length;
     if (bytes > limit) fail(413, 'body_too_large');
-    body += part;
+    chunks.push(part);
   }
-  try { return JSON.parse(body || '{}'); } catch { fail(400, 'invalid_json'); }
+  // A network chunk can end in the middle of a UTF-8 character.
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes)) || '{}'); } catch { fail(400, 'invalid_json'); }
 };
 
 // One Node process owns this directory. Account IDs come only from verified sessions.
