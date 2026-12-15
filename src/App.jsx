@@ -1,3 +1,4 @@
+import { ThemeToggle } from './Theme.jsx';
 import PreparednessIcon from './PreparednessIcon.jsx';
 import { HouseholdLinks, HouseholdPage, householdPages } from './HouseholdPages.jsx';
 import { recordDay } from './householdTools.js';
@@ -455,7 +456,7 @@ function App({ initialState, onStateChange } = {}) {
         <nav className="desktop-nav" aria-label="メインナビゲーション">
           {nav.map(({ id, label }) => <button aria-current={navigationPage === id ? 'page' : undefined} className={navigationPage === id ? 'active' : ''} key={id} onClick={() => setPage(id)}><PreparednessIcon name={id} size={20} />{label}</button>)}
         </nav>
-        <div className="header-actions">{!online && <span className="offline-badge"><WifiOff />オフライン</span>}<button className="notification-button" aria-label="オプションを開く" onClick={() => setOptionsOpen(true)}><Settings size={20} /></button><button className="notification-button" aria-label={`通知一覧を開く（${summary.notificationCount}件）`} onClick={() => setNotificationsOpen(true)}><Bell size={20} /><span>{summary.notificationCount}</span></button></div>
+        <div className="header-actions">{!online && <span className="offline-badge"><WifiOff />オフライン</span>}<ThemeToggle /><button className="notification-button" aria-label="オプションを開く" onClick={() => setOptionsOpen(true)}><Settings size={20} /></button><button className="notification-button" aria-label={`通知一覧を開く（${summary.notificationCount}件）`} onClick={() => setNotificationsOpen(true)}><Bell size={20} /><span>{summary.notificationCount}</span></button></div>
       </header>
 
       <main key={`main-${stateViewRevision}`} ref={mainRef} {...backgroundA11y}>

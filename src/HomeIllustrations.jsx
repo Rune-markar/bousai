@@ -3,8 +3,8 @@ import { useId } from 'react';
 function CottageWindow({ x, y }) {
   return <g transform={`translate(${x} ${y})`}>
     <rect x="-2" y="-2" width="25" height="32" rx="1.5" fill="#d5b788" />
-    <rect width="21" height="27" rx="1" fill="#87c2ca" stroke="#3b605a" strokeWidth="2.5" />
-    <path fill="#467984" d="M1 1h19v6H1z" />
+    <rect className="house-pane" width="21" height="27" rx="1" fill="#87c2ca" stroke="#3b605a" strokeWidth="2.5" />
+    <path className="house-pane-shade" fill="#467984" d="M1 1h19v6H1z" />
     <path fill="#e2f7ed" d="M1 17 14 2h5L1 23zm9 9 10-12v4l-6 8z" opacity=".65" />
     <path stroke="#fff8de" strokeWidth="2" d="M10.5 1v25M1 11h19" />
     <path fill="#936840" d="M-4 28h29v4H-4z" />
@@ -33,9 +33,16 @@ export function SceneHouseGraphic() {
       </linearGradient>
     </defs>
     {/* Sky and garden */}
-    <circle cx="49" cy="44" r="23" fill="#ffda83" />
-    <path fill="#fffefa" d="M9 58q0-9 13-9a14 14 0 0 1 26 2q11-2 13 7Zm191-12q1-7 10-6a12 12 0 0 1 23 0q11-2 14 6Z" />
-    <path fill="none" stroke="#537a6c" strokeWidth="2" strokeLinecap="round" d="M74 26q6-1 9 4 2-6 8-6m-1-10q4 0 6 3 2-4 6-4" />
+    <g className="house-day">
+      <circle cx="49" cy="44" r="23" fill="#ffda83" />
+      <path fill="#fffefa" d="M9 58q0-9 13-9a14 14 0 0 1 26 2q11-2 13 7Zm191-12q1-7 10-6a12 12 0 0 1 23 0q11-2 14 6Z" />
+      <path fill="none" stroke="#537a6c" strokeWidth="2" strokeLinecap="round" d="M74 26q6-1 9 4 2-6 8-6m-1-10q4 0 6 3 2-4 6-4" />
+    </g>
+    <g className="house-night" fill="#ffe3a1">
+      <path d="M55 17a22 22 0 1 0 15 34A24 24 0 0 1 55 17Z" />
+      <path d="m80 34 2-7 2 7 6 2-6 2-2 7-2-7-6-2Zm137 2 3-10 3 10 8 3-8 3-3 9-3-9-8-3Z" />
+      <circle cx="20" cy="59" r="2" /><circle cx="238" cy="20" r="2" /><circle cx="93" cy="12" r="2" />
+    </g>
     <ellipse cx="132" cy="151" rx="127" ry="24" fill="#cfdfa7" />
     <ellipse cx="137" cy="151" rx="111" ry="17" fill="#93b481" />
     <GardenTree transform="translate(232 124) scale(.9)" />
@@ -56,7 +63,7 @@ export function SceneHouseGraphic() {
       <path fill="#b19a72" d="M0 67h100v8H0z" />
       <path stroke="#ab7646" strokeWidth="3" d="M2 5v62M98 5v62" />
       <circle cx="50" cy="-11" r="11" fill="#ffefcb" stroke="#b37c4b" strokeWidth="2" />
-      <circle cx="50" cy="-11" r="8" fill="#437577" />
+      <circle className="house-glass" cx="50" cy="-11" r="8" fill="#437577" />
       <path stroke="#ffefcb" strokeWidth="2" d="M50-19v16m-8-8h16" />
       <CottageWindow x={10} y={21} />
       <CottageWindow x={69} y={21} />

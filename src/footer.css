@@ -3,8 +3,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-top: 1px solid rgba(24, 55, 51, 0.08);
-  color: #778984;
+  border-top: 1px solid var(--line-accent, rgba(24, 55, 51, 0.08));
+  color: var(--muted, #778984);
   font-size: 10px;
   letter-spacing: 0.06em;
 }
@@ -39,11 +39,11 @@
 .inventory-dashboard-page > * {margin-block-end:12px}
 .inventory-desk {padding:16px}
 .desk-tools,.desk-columns {display:flex;gap:8px;flex-wrap:wrap;margin-block:10px}
-.desk-tools button,.inventory-desk button,.print-card + button {min-height:44px;padding:6px 12px;border:1px solid #9fb8ad;background:white;border-radius:8px;color:#174436}
+.desk-tools button,.inventory-desk button,.print-card + button {min-height:44px;padding:6px 12px;border:1px solid var(--edge, #9fb8ad);background:var(--surface, white);border-radius:8px;color:var(--text, #174436)}
 .desk-tools input {flex:1;min-width:150px}
 .desk-columns {display:grid;grid-template-columns:3fr 2fr}
 .desk-columns>div {display:grid;align-content:start;gap:5px;max-height:55vh;overflow:auto}
-.inventory-desk [aria-pressed=true]{background:#e2eee5}
+.inventory-desk [aria-pressed=true]{background:var(--raised, #e2eee5)}
 .live-power-result {display:block;position:sticky;top:0;background:#174436;color:white;padding:10px;z-index:2}
 .print-card {white-space:pre-line}
 @media(max-width:700px){.desk-columns{grid-template-columns:1fr}}
