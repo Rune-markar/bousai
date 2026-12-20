@@ -154,7 +154,7 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
             </strong>
             <small>{r.reasons.join('・')}</small>
             <small>{price(r) ? '単価 ' + price(r).toLocaleString() + '円' : '単価未登録'}</small>
-            {r.lot && (
+            {r.lot && !r.example && (
               <div className="ops">
                 <label>
                   <input

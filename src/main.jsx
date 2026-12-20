@@ -9,6 +9,7 @@ import './home.css';
 import './household.css';
 import './theme.css';
 import './operations.css';
+import './plans.css';
 import {OfflineCard} from './Crisis.jsx';
 import { ThemeProvider } from './Theme.jsx';
 import { registerSW } from 'virtual:pwa-register';

@@ -1,3 +1,4 @@
+import { examples, exampleRow } from './planProducts.js';
 import { getLoadout } from './loadouts.js';
 import { redistributeProductTargets, uid, stockpileBudgetProjection, portableToiletUnitUses, portableToiletItemKind, isDrinkingCookingWater } from './domain.js';
 import { createTransaction, normalizeInventoryItem } from './state.js';
@@ -139,6 +140,11 @@ export function householdShopping(state, summary, projection, today) {
         else unmatched.push({key:'food',label:'訓練用の食料（調理条件を確認）',missing:gap});
       }
     }
+  }
+  for (const product of examples) {
+    const key = 'plan:' + product.key;
+    const entry = state.householdTools?.shopping?.find(row => row.key === key);
+    if (entry?.count) products.set(key, exampleRow({ ...product, price: entry.price ?? product.price }, entry.count));
   }
   return { rows: [...products.values()], unmatched };
 }

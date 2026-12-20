@@ -83,6 +83,7 @@ export function InventoryDesk({
           </button>
         ))}
       </div>
+      {tab === '買い物' && <button className="pl-jump" onClick={() => setPage('budget')}>購入シミュレーションを開く</button>}
       {tab === '在庫' && <Batch {...{ state, setState, today, setToast, setModal }} />}
       {tab === '在庫' && (
         <div className="desk-columns">

@@ -18,7 +18,7 @@ const calculationSource = (row, mode) => {
   return '想定値';
 };
 
-export default function PowerEcosystem({ plan, onChange, onBack }) {
+export default function PowerEcosystem({ onSimulate, plan, onChange, onBack }) {
   const result = useMemo(() => calculatePowerSystem(plan), [plan]);
   const [help, setHelp] = useState(null);
   const headingRef = useRef(null);
@@ -61,6 +61,7 @@ export default function PowerEcosystem({ plan, onChange, onBack }) {
   return <section className="power-page power-ecosystem" aria-labelledby="power-page-title">
     <div className="page-title power-page-title"><div><h1 id="power-page-title" ref={headingRef} tabIndex="-1">停電時の電力設計</h1></div><button type="button" className="secondary-button" onClick={onBack}>ホームへ戻る</button></div>
 
+    {onSimulate && <button className="pl-jump" onClick={onSimulate}>停電時の残量を試算する</button>}
     <div className="power-settings" aria-label="計算条件">
       <div><span className="power-setting-label">電気を保ちたい日数 <HelpButton label="電気備蓄1週間の目安" helpId="power-recovery" onClick={(event) => openHelp('power-recovery', event)} /></span><select aria-label="電気を保ちたい日数" value={result.plan.autonomyDays} onChange={(event) => updatePlan({ autonomyDays: Number(event.target.value) })}>{[1, 2, 3, 4, 5, 6, 7].map((day) => <option value={day} key={day}>{day}日</option>)}</select></div>
       <label><span>1日の有効日照</span><select value={result.plan.sunHours} onChange={(event) => updatePlan({ sunHours: Number(event.target.value) })}>{[1, 2, 3, 4, 5, 6].map((hour) => <option value={hour} key={hour}>{hour}時間</option>)}</select></label>

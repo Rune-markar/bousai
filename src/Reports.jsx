@@ -7,9 +7,9 @@ import { ReminderSettings } from './Reminders.jsx';
 import { Ledger } from './Crisis.jsx';
 import { formatDays } from './formatStockpile.js';
 
-export function Calendar({ state, summary, today, setState }) {
+export function Calendar({ state, summary, today, setState, pageTarget }) {
   const events = agenda(state, summary, today);
-  const [month, select] = useState(today.slice(0, 7)),
+  const [month, select] = useState(/^\d{4}-\d{2}$/.test(pageTarget)?pageTarget:today.slice(0, 7)),
     [owner, filter] = useState('');
   const matching = events.filter((r) => !owner || r.owner === owner);
   const visible = matching.filter((r) => r.date.startsWith(month));

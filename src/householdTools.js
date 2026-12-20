@@ -48,7 +48,7 @@ export function normalizeHouseholdTools(input) {
     .filter(
       (r) =>
         typeof r?.key === 'string' &&
-        /^(stock|request):/.test(r.key) &&
+        /^(stock|request|plan):/.test(r.key) &&
         Number.isSafeInteger(r.count) &&
         r.count >= 0 &&
         typeof r.date === 'string' &&

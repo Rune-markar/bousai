@@ -1,3 +1,4 @@
+import { planPages, PlanLinks, PlanPage } from './PlanHub.jsx';
 import { ThemeToggle } from './Theme.jsx';
 import PreparednessIcon from './PreparednessIcon.jsx';
 import { HouseholdLinks, HouseholdPage, householdPages } from './HouseholdPages.jsx';
@@ -31,7 +32,7 @@ const nav = [
   { id: 'plan', label: '緊急メモ' },
 ];
 
-const pageIds = new Set([...Object.keys(householdPages), ...nav.map(({ id }) => id), 'learn', 'disasters', 'bags', 'roadmap', 'power', 'rolling', 'stockpile-skills', 'inventory-category']);
+const pageIds = new Set([...Object.keys(planPages), ...Object.keys(householdPages), ...nav.map(({ id }) => id), 'learn', 'disasters', 'bags', 'roadmap', 'power', 'rolling', 'stockpile-skills', 'inventory-category']);
 
 const inventoryCategoryRoute = () => {
   const match = window.location.hash.replace(/^#\/?/, '').match(/^inventory-category\/([^/]+)$/);
@@ -432,7 +433,7 @@ function App({ initialState, onStateChange } = {}) {
   }, [onboardingActive]);
   const backgroundA11y = onboardingActive || recoveryBlocked ? { 'aria-hidden': true, inert: true } : {};
   const chromeA11y = onboardingActive || recoveryBlocked || page === 'stockpile-skills' ? { 'aria-hidden': true, inert: true } : {};
-  const navigationPage = ['inventory-category','rolling'].includes(page) ? 'inventory' : [...Object.keys(householdPages),'learn','disasters','bags','roadmap','stockpile-skills','power'].includes(page) ? 'planning' : page;
+  const navigationPage = ['inventory-category','rolling'].includes(page) ? 'inventory' : [...Object.keys(planPages), ...Object.keys(householdPages),'learn','disasters','bags','roadmap','stockpile-skills','power'].includes(page) ? 'planning' : page;
   const persistenceAlert = !recoveryBlocked && (storageSyncConflict ? <section className="storage-persistence-alert storage-sync-conflict" role="alert">
     <AlertTriangle />
     <span><b>{storageSyncDeleted ? '別のタブで保存データが削除されました' : '別のタブで保存データが変更されました'}</b><small>{storageSyncDeleted ? 'このタブのデータは保持しています。先にファイル保存してから、この内容を端末へ戻してください。' : 'このタブからは上書きしていません。先に現在データをファイル保存してから、別タブの最新データを読み込んでください。'}</small></span>
@@ -460,8 +461,10 @@ function App({ initialState, onStateChange } = {}) {
       </header>
 
       <main key={`main-${stateViewRevision}`} ref={mainRef} {...backgroundA11y}>
-        {Object.hasOwn(householdPages, page) && <HouseholdPage {...{ page, state, setState, summary, setPage, setModal }} today={currentDay} />}
+        {Object.hasOwn(planPages, page) && <PlanPage key={page} {...{ page, state, setState, summary, setPage, setToast }} today={currentDay} />}
+        {Object.hasOwn(householdPages, page) && <HouseholdPage {...{ page, pageTarget, state, setState, summary, setPage, setModal }} today={currentDay} />}
         {page === 'planning' && <section className="wrap page-section household-hub"><h1>備えの計画</h1>
+          <PlanLinks setPage={setPage} /><h2>日々の管理</h2>
           <HouseholdLinks {...{ state, summary, setPage }} today={currentDay} />
           <h2>対策と学習</h2><nav className="desk-tools" aria-label="計画の種類">{Object.entries({disasters:'災害対策',roadmap:'ロードマップ',bags:'避難バッグ',power:'電力設計',learn:'知る','stockpile-skills':'備蓄スキルツリー'}).map(([id,label])=><button key={id} onClick={()=>setPage(id)}>{label}</button>)}</nav><EmergencyPlan planning state={state} summary={summary} /></section>}
         {page === 'home' && <Dashboard state={state} summary={summary} setState={setState} setPage={setPage} onRegister={() => { setPage('inventory'); setModal('new'); }} powerEntryRef={powerEntryRef} today={currentDay} />}
@@ -474,7 +477,7 @@ function App({ initialState, onStateChange } = {}) {
         {page === 'disasters' && <DisasterPreparedness onLearn={(hazard) => setPage('learn', { target: hazard })} selectedId={explicitHazard} onSelect={setExplicitHazard} state={state} setState={setState} setToast={setToast} />}
         {page === 'plan' && <EmergencyPlan onHazard={setExplicitHazard} hazard={DISASTER_PREPAREDNESS.find((entry) => entry.id === explicitHazard)} draft={emergencyDraft || state.contact} setDraft={setEmergencyDraft} state={state} summary={summary} setState={setState} setToast={setToast} />}
         {page === 'learn' && <Learn hazard={pageTarget} completed={state.completedTips} setState={setState} />}
-        {page === 'power' && <PowerEcosystem plan={state.powerPlan} onChange={(powerPlan) => setState((old) => ({ ...old, powerPlan }))} onBack={() => setPage('home')} />}
+        {page === 'power' && <PowerEcosystem onSimulate={() => setPage('outage')} plan={state.powerPlan} onChange={(powerPlan) => setState((old) => ({ ...old, powerPlan }))} onBack={() => setPage('home')} />}
       </main>
 
       <footer className="app-footer" {...chromeA11y}>

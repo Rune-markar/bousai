@@ -115,6 +115,7 @@ export function Dashboard({ state, summary, setState, setPage, onRegister, power
       <p>{essentialGates.complete ? '必須条件を確認済みです。季節・家族構成・期限の変化に合わせて再点検してください。' : '未確認の項目を選ぶと、確認方法が表示されます。'}</p>
     </details>
 
+    <button className="pl-jump" onClick={() => setPage('missions')}><PreparednessIcon name="planning" />ミッションを選ぶ<ChevronRight/></button>
     <nav className="home-secondary-links" aria-label="ホームのクイック操作">
       <button type="button" ref={powerEntryRef} aria-label="停電時の電力を設計" onClick={() => setPage('power')}><span><PreparednessIcon name="power" /></span><b>電力設計</b><ChevronRight /></button>
       <button type="button" aria-label="防災力ロードマップを見る" onClick={() => setPage('roadmap')}><span><PreparednessIcon name="roadmap" /></span><b>防災力ロードマップ</b><ChevronRight /></button>

@@ -42,6 +42,7 @@ export function EvacuationBags({ state, setState, setToast, setPage, today }) {
   return <section className="wrap page-section evacuation-bags-page">
     <div className="page-title bag-page-title"><div><h1>避難バッグを自動で準備</h1><p>登録済みの備蓄・家族人数・バッグ容量から、持出品の参考案を作ります。</p></div><button type="button" className="secondary-button" onClick={() => setPage('inventory')}><Box />備蓄を確認・追加</button></div>
 
+    <button className="pl-jump" onClick={() => setPage('pack')}><Backpack/>家族別のバッグを試す<ChevronRight/></button>
     <FamilyItems state={state} setState={setState} /><p className="bag-return-warning"><AlertTriangle /><span><b>荷物を取りに危険な場所へ戻らない</b>自宅や経路の安全を確認できない場合は帰宅せず、一時避難バッグで避難を続けてください。</span></p>
     <details className="bag-purpose-guide">
       <summary><span><b id="bag-purpose-title">2つのバッグの使い分け</b><small>一時避難用は移動に必要な物、二次避難用は避難先での生活用品</small></span><span className="disclosure-label">詳しく見る<ChevronDown /></span></summary>
@@ -175,6 +176,7 @@ export function PreparednessRoadmap({ state, summary, setState, setPage, setToas
   return <section className="wrap page-section roadmap-page">
     <div className="page-title roadmap-title"><div><h1>防災力ロードマップ</h1></div><span className="roadmap-level"><Award />レベル {progress.level}</span></div>
 
+    <button className="pl-jump" onClick={() => setPage('skills')}><Route/>分野別の防災スキルツリー<ChevronRight/></button>
     <section className="roadmap-command" aria-label="現在の防災力">
       <div className="xp-orbit"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="51" /><circle className="xp-progress" cx="60" cy="60" r="51" style={{ strokeDasharray: 320.44, strokeDashoffset: 320.44 * (1 - progress.xp / progress.maxXp) }} /></svg><div><b>{progress.xp}</b><small>/ {progress.maxXp} XP</small></div></div>
       <div className="command-copy"><h2>第{focusedStage.number}段階　{focusedStage.title}</h2><p>{focusedStage.subtitle}</p></div>
