@@ -21,10 +21,10 @@ const RESOURCE_SKILLS = Object.freeze([
 ]);
 
 export const STOCKPILE_DIVERSITY_SKILLS = Object.freeze([
-  { id: 'diversity-power', guidelineBranchId: 'power', title: '停電時の選択肢を足す', category: 'light', parentIds: ['home-3'], unlockDescription: '主要備蓄の参考量3日分と並行して' },
-  { id: 'diversity-food', guidelineBranchId: 'food-variety', title: '食べ慣れた味を足す', category: 'food', parentIds: ['food-3'], unlockDescription: '食料の重量換算3日分と並行して' },
-  { id: 'diversity-calm', guidelineBranchId: 'calm', title: '落ち着ける時間を作る', category: 'comfort', parentIds: ['home-7'], unlockDescription: '主要備蓄7日分を維持しながら' },
-  { id: 'diversity-personal', guidelineBranchId: 'personal', title: '家族固有品を登録する', category: 'comfort', parentIds: [], unlockDescription: '備蓄日数を待たず' },
+  { id: 'diversity-power', guidelineBranchId: 'power', title: '停電時の電源を確認する', category: 'light', parentIds: ['home-3'], unlockDescription: '水・食料・携帯トイレが各3日分以上ある場合' },
+  { id: 'diversity-food', guidelineBranchId: 'food-variety', title: '普段食べる食品を登録する', category: 'food', parentIds: ['food-3'], unlockDescription: '食料が重量換算で3日分以上ある場合' },
+  { id: 'diversity-calm', guidelineBranchId: 'calm', title: '電気を使わない娯楽用品を確認する', category: 'comfort', parentIds: ['home-7'], unlockDescription: '水・食料・携帯トイレが各7日分以上ある場合' },
+  { id: 'diversity-personal', guidelineBranchId: 'personal', title: '家族固有品を登録する', category: 'comfort', parentIds: [], unlockDescription: '備蓄日数に関係なく' },
 ]);
 
 const freezeNode = (node) => Object.freeze({
@@ -61,7 +61,7 @@ const baseNodes = [
   {
     id: 'home-1',
     title: '主要備蓄・参考量1日分',
-    description: '水・食料の重量換算・携帯トイレの最短が1日分以上のアプリ上の着手点です。',
+    description: '水・食料（重量換算）・携帯トイレが各1日分以上あると達成です。',
     tier: '1-day',
     kind: 'milestone',
     parentIds: ['water-1', 'food-1', 'toilet-1'],
@@ -92,7 +92,7 @@ const baseNodes = [
   {
     id: 'home-30',
     title: 'アプリ方針・参考量30日分',
-    description: '30日は国の一律基準ではありません。地域リスクと家族事情を確認し、同じ物を増やすより快適性・代替手段・更新しやすさを優先する判断点です。',
+    description: '30日はこのアプリの設定上限です。地域の災害リスクや家族の事情に合わせて、必要量と保管場所を確認してください。国の一律基準ではありません。',
     tier: '30-day',
     kind: 'milestone',
     parentIds: ['home-7'],

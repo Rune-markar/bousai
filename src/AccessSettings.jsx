@@ -8,7 +8,7 @@ import { APP_ENVIRONMENT } from './appEnvironment.js';
 import { useDialogClose } from './useDialogClose.js';
 
 export function Brand() {
-  return <div className="brand"><span className="brand-mark"><ShieldCheck size={22} /></span><span className="brand-copy"><span className="brand-name"><b>そなえメモ</b><em className={`environment-badge environment-${APP_ENVIRONMENT.id}`} title={`${APP_ENVIRONMENT.description}です。ほかの環境の保存データとは分離されています。`}>{APP_ENVIRONMENT.label}</em></span><small>暮らしに、ちいさな安心を。</small></span></div>;
+  return <div className="brand"><span className="brand-mark"><ShieldCheck size={22} /></span><span className="brand-copy"><span className="brand-name"><b>そなえメモ</b><em className={`environment-badge environment-${APP_ENVIRONMENT.id}`} title={`${APP_ENVIRONMENT.description}です。ほかの環境の保存データとは分離されています。`}>{APP_ENVIRONMENT.label}</em></span></span></div>;
 }
 
 export function SetupWizard({ state, setState }) {
@@ -61,7 +61,7 @@ export function SetupWizard({ state, setState }) {
       <ol className="setup-progress" aria-label={`初期設定 3ステップ中${step}ステップ目`}>
         {[{ label: '家族人数', icon: Users }, { label: '備蓄目標', icon: CalendarDays }, { label: '連絡先', icon: MapPin }].map(({ label, icon: Icon }, index) => { const number = index + 1; return <li className={number < step ? 'done' : number === step ? 'current' : ''} aria-current={number === step ? 'step' : undefined} key={label}><span>{number < step ? <Check /> : <Icon />}</span><b>{label}</b><small>{number} / 3</small></li>; })}
       </ol>
-      <span className="kicker">FIRST SETUP ・ {step} / 3</span>
+      <span className="kicker">初期設定　{step} / 3</span>
       {step === 1 && <div className="setup-step">
         <h1 id="setup-title">何人分の備えをしますか？</h1>
         <p>必要な水・食料・携帯トイレの量を、この人数で計算します。</p>
@@ -73,7 +73,7 @@ export function SetupWizard({ state, setState }) {
         <p>水・食品などは最低3日、できれば1週間が目安です。地域や家族の事情に合わせ、後から変更できます。</p>
         <div className="setup-day-options">{[3, 7, 14, 30].map((day) => <button autoFocus={day === 3} type="button" className={Number(targetDays) === day ? 'active' : ''} aria-pressed={Number(targetDays) === day} key={day} onClick={() => setTargetDays(day)}><b>{day}</b><small>日分</small>{day === 7 && <em>おすすめ</em>}</button>)}</div>
         <label className="setup-custom-days"><span>その他の日数</span><input type="number" inputMode="numeric" min="1" max={MAX_STOCKPILE_TARGET_DAYS} value={targetDays} onChange={(event) => setTargetDays(event.target.value)} /><small>日分</small></label>
-        <p className="setup-day-policy">30日を超えて量を増やす前に、電源・調理手段・個別事情・快適性など備えの種類を広げます。</p>
+        <p className="setup-day-policy">設定できる上限は30日です。電源や調理手段は「備えの計画」で確認できます。</p>
         <div className="setup-actions"><button className="secondary-button" type="button" onClick={() => setStep(1)}>戻る</button><button className="primary-button" type="button" onClick={() => setStep(3)}>次へ<ArrowRight /></button></div>
       </div>}
       {step === 3 && <div className="setup-step">
@@ -96,7 +96,7 @@ export function OptionsPanel({ onQr, onData, state, setState, onClose, setToast 
     setToast('家族人数を更新しました');
     onClose();
   };
-  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="modal compact-modal options-panel" role="dialog" aria-modal="true" aria-labelledby="options-title"><div className="modal-title"><div><span className="kicker">OPTIONS</span><h2 id="options-title">オプション</h2></div><button type="button" aria-label="オプションを閉じる" onClick={onClose}><X /></button></div>
+  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="modal compact-modal options-panel" role="dialog" aria-modal="true" aria-labelledby="options-title"><div className="modal-title"><div><h2 id="options-title">オプション</h2></div><button type="button" aria-label="オプションを閉じる" onClick={onClose}><X /></button></div>
     <ThemeOptions />
     <PasskeyActions onAction={onClose} /><div className="option-household"><div><Users /><span><b>家族人数</b><small>備蓄日数の計算に使用します</small></span></div><div className="setup-stepper"><button data-dialog-autofocus type="button" aria-label="家族人数を1人減らす" disabled={household <= 1} onClick={() => setHousehold((value) => Math.max(1, value - 1))}><Minus /></button><b>{household}<small>人</small></b><button type="button" aria-label="家族人数を1人増やす" disabled={household >= 12} onClick={() => setHousehold((value) => Math.min(12, value + 1))}><Plus /></button></div></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>キャンセル</button><button type="button" className="primary-button" onClick={save}><Check />保存する</button></div><p>{APP_ENVIRONMENT.id==='personal'?'保存先：個人アカウント':'保存先：このブラウザ'}</p><button onClick={onQr}>アクセス用QRコードを開く</button><button onClick={onData}>バックアップ・復元</button>{APP_ENVIRONMENT.isDemo && <PersonalAccess />}</section></div>;
 }
@@ -171,7 +171,7 @@ export function ShareQrPanel({ onClose, setToast }) {
   const isLoopback = /^(localhost|127\.0\.0\.1|\[?::1\]?)$/i.test(host);
 
   return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className="qr-panel" role="dialog" aria-modal="true" aria-labelledby="qr-panel-title">
-    <div className="modal-title"><div><span className="kicker">QUICK ACCESS</span><h2 id="qr-panel-title">アクセス用QRコード</h2></div><button type="button" aria-label="QRコードを閉じる" onClick={onClose}><X /></button></div>
+    <div className="modal-title"><div><h2 id="qr-panel-title">アクセス用QRコード</h2></div><button type="button" aria-label="QRコードを閉じる" onClick={onClose}><X /></button></div>
     <div className="qr-layout">
       <div className="qr-preview">{qrImage ? <img src={qrImage} alt={`${url}を開くQRコード`} /> : <div className="qr-loading"><QrCode />{error || '生成しています…'}</div>}</div>
       <div className="qr-settings">

@@ -59,7 +59,7 @@ export default function PowerEcosystem({ plan, onChange, onBack }) {
   };
 
   return <section className="power-page power-ecosystem" aria-labelledby="power-page-title">
-    <div className="page-title power-page-title"><div><span className="kicker">POWER PLANNER</span><h1 id="power-page-title" ref={headingRef} tabIndex="-1">停電時の電力設計</h1></div><button type="button" className="secondary-button" onClick={onBack}>ホームへ戻る</button></div>
+    <div className="page-title power-page-title"><div><h1 id="power-page-title" ref={headingRef} tabIndex="-1">停電時の電力設計</h1></div><button type="button" className="secondary-button" onClick={onBack}>ホームへ戻る</button></div>
 
     <div className="power-settings" aria-label="計算条件">
       <div><span className="power-setting-label">電気を保ちたい日数 <HelpButton label="電気備蓄1週間の目安" helpId="power-recovery" onClick={(event) => openHelp('power-recovery', event)} /></span><select aria-label="電気を保ちたい日数" value={result.plan.autonomyDays} onChange={(event) => updatePlan({ autonomyDays: Number(event.target.value) })}>{[1, 2, 3, 4, 5, 6, 7].map((day) => <option value={day} key={day}>{day}日</option>)}</select></div>
@@ -130,7 +130,7 @@ function UsageSummary({ result }) {
 
   return <section id="power-usage-summary" className={`power-usage-summary power-usage-summary-${result.plan.mode}`} data-mode={result.plan.mode} aria-labelledby="power-usage-title">
     <header className="power-usage-head">
-      <div><small>USAGE</small><h2 id="power-usage-title">1日の電気使用</h2></div>
+      <div><h2 id="power-usage-title">1日の電気使用</h2></div>
       <p className="power-usage-total" aria-live="polite"><strong>{energy(result.dailyLoadWh)}</strong><span> / 日</span></p>
     </header>
     {largest ? <p className="power-usage-lead">選択中{result.selected.length}種類。最も使用量が多いのは<strong>{largest.name}</strong>の{energy(largest.dailyWh)}（全体の{usageShare(largest.dailyWh, totalUsageWh)}%）です。</p> : <p className="power-usage-empty">使用する機器を選ぶと、機器別の1日使用量と全体比を表示します。</p>}
@@ -233,7 +233,7 @@ function HelpSheet({ help, result, updateDevice, setQuantity, onClose, openHelp,
 
   return <div className="modal-backdrop power-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
     <section ref={dialogRef} className={`power-modal power-help-sheet ${isLoad ? 'power-load-sheet' : ''}`} role="dialog" aria-modal="true" aria-labelledby="power-help-title" data-help-id={help.id}>
-      <div className="power-modal-head"><div>{isLoad && <span className="kicker">LOAD SETTINGS</span>}<h2 id="power-help-title">{titles[help.id]}</h2></div><button ref={closeRef} type="button" aria-label={isLoad ? '負荷の調整を閉じる' : '補足を閉じる'} onClick={onClose}><X /></button></div>
+      <div className="power-modal-head"><div><h2 id="power-help-title">{titles[help.id]}</h2></div><button ref={closeRef} type="button" aria-label={isLoad ? '負荷の調整を閉じる' : '補足を閉じる'} onClick={onClose}><X /></button></div>
       {isLoad && <output className="live-power-result">1日 {result.dailyLoadWh} Wh ／ 必要容量 {(result.requiredBatteryWh / 1000).toFixed(2)} kWh</output>}{isLoad && <LoadEditor result={result} setQuantity={setQuantity} openHelp={openHelp} deviceDetailRefs={deviceDetailRefs} />}
       {help.id === 'power-recovery' && <div className="power-help-copy benchmark-help-copy"><strong>目標：7日分</strong><p>災害時の電気の復旧は、およそ1週間かかる場合があります。照明・通信・情報収集など、最低限必要な電気関係の備えは7日分を目標にしましょう。</p><small>被害の規模や地域、設備の状況によって復旧期間は変わります。</small></div>}
       {help.id === 'battery-capacity' && <div className="power-help-copy"><p><b>変換損失</b> 蓄電池の直流を家庭用ACやUSBへ変える際、熱や回路動作として一部が失われます。本計算はインバーター効率88%を採用しています。</p><p><b>使用可能容量と予備</b> 電池を空まで使わないため使用可能率90%、天候や機器差に備えて20%を残します。表示容量と実際に取り出せる量が同じとは限りません。</p></div>}

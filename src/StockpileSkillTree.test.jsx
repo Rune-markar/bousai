@@ -33,7 +33,7 @@ const nodes = [
   { id: 'home-7', title: '主要備蓄7日分', kind: 'milestone', tier: '7-day', state: 'locked', condition: '3項目を7日ラインまでそろえる', progress: { current: 2, target: 7, unit: '日分' } },
   { id: 'safety-foundation', title: '備蓄量と並行する安全確認', kind: 'safety', state: 'claimable', condition: '住まい・避難先・連絡・常用薬を確認する' },
   { id: 'diversity-personal', title: '家族固有品を登録する', kind: 'diversity', category: 'comfort', state: 'claimable', condition: '常用薬や乳幼児用品を登録する' },
-  { id: 'diversity-power', title: '停電時の選択肢を足す', kind: 'diversity', category: 'light', state: 'locked', parentIds: ['home-3'], condition: '必要な電源を登録する' },
+  { id: 'diversity-power', title: '停電時の電源を確認する', kind: 'diversity', category: 'light', state: 'locked', parentIds: ['home-3'], condition: '必要な電源を登録する' },
 ];
 
 describe('StockpileSkillTree', () => {
@@ -51,7 +51,7 @@ describe('StockpileSkillTree', () => {
 
     expect(screen.getByRole('dialog', { name: '備蓄スキルツリー' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'わが家の備蓄レベル樹形図' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '3つの列を達成ラインまでそろえる' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '品目別の備蓄日数' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: '備蓄カテゴリ' })).toHaveTextContent('飲料水');
     expect(screen.getByRole('group', { name: '備蓄カテゴリ' })).toHaveTextContent('食料（重量換算）');
     expect(screen.getByRole('group', { name: '備蓄カテゴリ' })).toHaveTextContent('携帯トイレ');
@@ -78,16 +78,16 @@ describe('StockpileSkillTree', () => {
   it('共通・家族ごと・達成後の充実を数量表から分割して表示する', () => {
     render(<StockpileSkillTree nodes={nodes} onClaim={onClaim} onClose={onClose} />);
 
-    expect(screen.getByRole('heading', { name: '共通・個別・充実を分ける' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '安全確認と必需品' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '共通：安全を先に確認' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '家族ごと：個別用品を整える' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '備蓄量と並行する安全確認、確認できます' })).toHaveTextContent('住まい・避難・連絡・薬');
     expect(screen.getByRole('button', { name: '家族固有品を登録する、確認できます' })).toHaveTextContent('薬・乳幼児・ペット');
-    expect(screen.getByRole('button', { name: '停電時の選択肢を足す、未達成' })).toHaveTextContent('医療電源・通信・灯り');
-    const expansion = screen.getByRole('region', { name: '達成後に広げる：暮らしを充実' });
-    expect(expansion).toContainElement(screen.getByRole('button', { name: '停電時の選択肢を足す、未達成' }));
-    expect(within(expansion).getAllByRole('button')[0]).toHaveAccessibleName('停電時の選択肢を足す、未達成');
-    expect(screen.getByRole('button', { name: '停電時の選択肢を足す、未達成' })).toHaveTextContent('3日分から解放');
+    expect(screen.getByRole('button', { name: '停電時の電源を確認する、未達成' })).toHaveTextContent('医療電源・通信・灯り');
+    const expansion = screen.getByRole('region', { name: '追加の備蓄：電源・食品・休息用品' });
+    expect(expansion).toContainElement(screen.getByRole('button', { name: '停電時の電源を確認する、未達成' }));
+    expect(within(expansion).getAllByRole('button')[0]).toHaveAccessibleName('停電時の電源を確認する、未達成');
+    expect(screen.getByRole('button', { name: '停電時の電源を確認する、未達成' })).toHaveTextContent('3日分で確認可');
   });
 
   it('資源カードのタップで条件を表示し、明示ボタンから達成を確定できる', () => {

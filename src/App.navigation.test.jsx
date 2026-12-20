@@ -284,7 +284,7 @@ describe('電力設計ページの導線', () => {
     expect(restoreButton).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: '防災予算計画を開く' }));
-    const dialog = screen.getByRole('dialog', { name: '予算で、いつ何を揃えるか' });
+    const dialog = screen.getByRole('dialog', { name: '年間の購入計画' });
     fireEvent.change(within(dialog).getByLabelText(/毎年の備蓄予算/), { target: { value: '12000' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'この年間予算で保存' }));
 
@@ -330,10 +330,10 @@ describe('電力設計ページの導線', () => {
     expect(screen.getByRole('button', { name: '自宅の備蓄情報を開く' })).toHaveAccessibleDescription(/生活継続の目安 0\.0日分/);
     fireEvent.click(screen.getByRole('button', { name: '避難バッグの中身と持ち出し準備を確認' }));
     expect(screen.getAllByText('自動モードは未設定です')).toHaveLength(2);
-    expect(screen.getAllByText('方式を選ぶまで中身は配列しません')).toHaveLength(2);
+    expect(screen.getAllByText('持出品の選定方法を選んでください')).toHaveLength(2);
   });
 
-  it('在庫未登録でも命をつなぐ3分類を通知し、登録画面へ案内する', () => {
+  it('在庫未登録でも主要備蓄3分類を通知し、登録画面へ案内する', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       ...createDefaultState(),
       onboarding: { completed: true, completedAt: '2026-08-17T00:00:00.000Z' },
@@ -532,13 +532,13 @@ describe('電力設計ページの導線', () => {
     expect(within(priorities).getByRole('button', { name: '危険と避難先を確認する' })).toBeInTheDocument();
     expect(within(priorities).getByRole('button', { name: '携帯トイレを確認する' })).toBeInTheDocument();
     expect(within(priorities).queryByText(/電気7日/)).not.toBeInTheDocument();
-    expect(within(priorityDisclosure).getByText(/平均点より先に/)).toBeInTheDocument();
+    expect(within(priorityDisclosure).getByText(/未確認の項目を選ぶと、確認方法が表示されます/)).toBeInTheDocument();
     const referenceScore = screen.getByRole('button', { name: '防災力ロードマップを見る' });
     expect(priorities.compareDocumentPosition(referenceScore) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(within(priorities).getByRole('button', { name: '住まいの安全を確認する' }));
     expect(window.location.hash).toBe('#/roadmap');
-    const nextMission = screen.getByRole('heading', { name: 'いまは、これだけ' }).closest('section');
+    const nextMission = screen.getByRole('heading', { name: '次に確認する項目' }).closest('section');
     const focusedCard = nextMission.querySelector(':scope > .mission-focus');
     const furnitureMission = within(focusedCard).getByRole('heading', { name: '寝室と避難路の安全化' });
     expect(within(focusedCard).queryByRole('heading', { name: '地域の災害リスクを確認' })).not.toBeInTheDocument();
@@ -961,7 +961,7 @@ describe('電力設計ページの導線', () => {
     expect(purposeGuide).toHaveAttribute('open');
     expect(screen.getByText('危険から即座に逃げる')).toBeInTheDocument();
     expect(screen.getByText('避難先で数日を過ごす')).toBeInTheDocument();
-    expect(screen.getByText(/未設定のまま勝手に配列しません/)).toBeInTheDocument();
+    expect(screen.getByText(/方式を選ぶと持出品の候補を表示します/)).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /自動モードを設定/ })).toHaveLength(2);
 
     const desktopNavigation = screen.getByRole('navigation', { name: 'メインナビゲーション' });
@@ -984,7 +984,7 @@ describe('電力設計ページの導線', () => {
     fireEvent.click(within(screen.getByRole('navigation', { name: 'メインナビゲーション' })).getByRole('button', { name: '備蓄' }));
     expect(screen.getByText(/バッグ候補 1点/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '防災予算計画を開く' }));
-    const budgetDialog = screen.getByRole('dialog', { name: '予算で、いつ何を揃えるか' });
+    const budgetDialog = screen.getByRole('dialog', { name: '年間の購入計画' });
     const bagPlan = within(budgetDialog).getByRole('region', { name: '避難バッグから追加した購入候補' });
     expect(within(bagPlan).getByText('常用薬')).toBeInTheDocument();
     fireEvent.change(within(bagPlan).getByLabelText('常用薬の想定単価'), { target: { value: '1800' } });
@@ -1000,10 +1000,10 @@ describe('電力設計ページの導線', () => {
     fireEvent.click(screen.getByRole('button', { name: '防災力ロードマップを見る' }));
     const roadmap = screen.getByText('6段階の防災マップ').closest('details');
     expect(roadmap).not.toHaveAttribute('open');
-    expect(screen.getByRole('heading', { name: 'いまは、これだけ' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '次に確認する項目' })).toBeInTheDocument();
     fireEvent.click(roadmap.querySelector('summary'));
     expect(roadmap).toHaveAttribute('open');
-    expect(within(roadmap).getAllByRole('button', { name: /命を守る土台|72時間をしのぐ|避難を二層化|一週間を継続|電力と通信を自立|復旧力を育てる/ })).toHaveLength(6);
+    expect(within(roadmap).getAllByRole('button', { name: /住まいと避難先の確認|3日分の備蓄|避難バッグの準備|7日分の備蓄|停電時の電源と通信|復旧の準備と訓練/ })).toHaveLength(6);
     expect(within(roadmap).getAllByRole('listitem')).toHaveLength(6);
 
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '備えの計画' }));
@@ -1048,7 +1048,7 @@ describe('電力設計ページの導線', () => {
     fireEvent.click(screen.getByRole('button', { name: '主要備蓄の参考日数と実物不足を開く' }));
     const runwayDialog = screen.getByRole('dialog', { name: '主要備蓄の参考日数と不足' });
     expect(within(runwayDialog).getByText(/2Lボトル あと/)).toBeInTheDocument();
-    expect(within(runwayDialog).getByLabelText('生活を支える備蓄')).toBeInTheDocument();
+    expect(within(runwayDialog).getByLabelText('主要備蓄の内訳')).toBeInTheDocument();
     expect(within(runwayDialog).getByText('カセットボンベ')).toBeInTheDocument();
     expect(within(runwayDialog).getByText('カセットコンロ')).toBeInTheDocument();
     fireEvent.click(within(runwayDialog).getByRole('button', { name: '閉じる' }));
@@ -1077,16 +1077,16 @@ describe('電力設計ページの導線', () => {
     const desktopNavigation = screen.getByRole('navigation', { name: 'メインナビゲーション' });
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '備蓄' }));
     expect(screen.getByText('7日目標まで')).toBeInTheDocument();
-    const planHub = screen.getByRole('region', { name: '使う計画と、買う計画' });
+    const planHub = screen.getByRole('region', { name: '消費・購入計画' });
     expect(within(planHub).getByText('年間予算')).toBeInTheDocument();
     expect(within(planHub).getByText('未設定')).toBeInTheDocument();
 
-    expect(screen.getByRole('heading', { name: '使う計画と、買う計画' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '消費・購入計画' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ローリングストック計画を開く' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '防災予算計画を開く' }));
-    const dialog = screen.getByRole('dialog', { name: '予算で、いつ何を揃えるか' });
+    const dialog = screen.getByRole('dialog', { name: '年間の購入計画' });
     expect(within(dialog).getByRole('heading', { name: '今年、何から買うか' })).toBeInTheDocument();
-    expect(within(dialog).getByRole('heading', { name: '予算を変えると、到達時期がすぐ変わります' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: '予算別の目標達成時期' })).toBeInTheDocument();
     expect(within(dialog).getByText('飲料水 500ml')).toBeInTheDocument();
     expect(within(dialog).getByText('アルファ米')).toBeInTheDocument();
     const annualBudget = within(dialog).getByLabelText(/毎年の備蓄予算/);
@@ -1116,7 +1116,7 @@ describe('電力設計ページの導線', () => {
     render(<App />);
     fireEvent.click(within(screen.getByRole('navigation', { name: 'メインナビゲーション' })).getByRole('button', { name: '備蓄' }));
     fireEvent.click(screen.getByRole('button', { name: '防災予算計画を開く' }));
-    const dialog = screen.getByRole('dialog', { name: '予算で、いつ何を揃えるか' });
+    const dialog = screen.getByRole('dialog', { name: '年間の購入計画' });
 
     expect(within(dialog).getByText('目標まで 非常用凝固剤 5個＋携帯トイレ 5回分・概算 ¥350')).toBeInTheDocument();
     const planned = within(dialog).getByText('非常用凝固剤 5個').closest('strong');
@@ -1131,7 +1131,7 @@ describe('電力設計ページの導線', () => {
     const trigger = screen.getByRole('button', { name: '防災予算計画を開く' });
     trigger.focus();
     fireEvent.click(trigger);
-    let dialog = screen.getByRole('dialog', { name: '予算で、いつ何を揃えるか' });
+    let dialog = screen.getByRole('dialog', { name: '年間の購入計画' });
     let annualBudget = within(dialog).getByLabelText(/毎年の備蓄予算/);
 
     annualBudget.focus();
@@ -1140,11 +1140,11 @@ describe('電力設計ページの導線', () => {
     await waitFor(() => expect(annualBudget).toHaveFocus());
     fireEvent.keyDown(window, { key: 'Escape' });
 
-    expect(screen.queryByRole('dialog', { name: '予算で、いつ何を揃えるか' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: '使う計画と、買う計画' })).getByText('未設定')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '年間の購入計画' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: '消費・購入計画' })).getByText('未設定')).toBeInTheDocument();
     expect(trigger).toHaveFocus();
     fireEvent.click(trigger);
-    dialog = screen.getByRole('dialog', { name: '予算で、いつ何を揃えるか' });
+    dialog = screen.getByRole('dialog', { name: '年間の購入計画' });
     annualBudget = within(dialog).getByLabelText(/毎年の備蓄予算/);
     expect(annualBudget).toHaveValue(0);
   });
@@ -1154,14 +1154,14 @@ describe('電力設計ページの導線', () => {
     const desktopNavigation = screen.getByRole('navigation', { name: 'メインナビゲーション' });
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '備蓄' }));
     fireEvent.click(screen.getByRole('button', { name: '防災予算計画を開く' }));
-    let dialog = screen.getByRole('dialog', { name: '予算で、いつ何を揃えるか' });
+    let dialog = screen.getByRole('dialog', { name: '年間の購入計画' });
     fireEvent.change(within(dialog).getByLabelText(/毎年の備蓄予算/), { target: { value: '12000' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'この年間予算で保存' }));
 
-    expect(screen.queryByRole('dialog', { name: '予算で、いつ何を揃えるか' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: '使う計画と、買う計画' })).getByText('¥12,000')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '年間の購入計画' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: '消費・購入計画' })).getByText('¥12,000')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '防災予算計画を開く' }));
-    dialog = screen.getByRole('dialog', { name: '予算で、いつ何を揃えるか' });
+    dialog = screen.getByRole('dialog', { name: '年間の購入計画' });
     expect(within(dialog).getByLabelText(/毎年の備蓄予算/)).toHaveValue(12000);
   });
 
@@ -1377,7 +1377,7 @@ describe('電力設計ページの導線', () => {
     fireEvent.click(within(desktopNavigation).getByRole('button', {name:'備えの計画'}));
     fireEvent.click(screen.getByText('備蓄と連絡の72時間計画').closest('summary'));
     fireEvent.click(screen.getByRole('button', { name: '72時間と家庭備蓄の説明' }));
-    dialog = screen.getByRole('dialog', { name: '命をつなぐ72時間' });
+    dialog = screen.getByRole('dialog', { name: '発災後72時間と備蓄の目安' });
     expect(within(dialog).getByText('目標：72時間以上')).toBeInTheDocument();
     expect(within(dialog).getByText(/家庭備蓄は別の基準/)).toBeInTheDocument();
   });
@@ -1536,6 +1536,6 @@ describe('電力設計ページの導線', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: '防災力ロードマップを見る' }));
     fireEvent.click(screen.getAllByRole('button', { name: '地域の災害リスクを確認を達成にする' })[0]);
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'いまは、これだけ' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '次に確認する項目' })).toHaveFocus());
   });
 });

@@ -130,7 +130,7 @@ const buildPresentation = (nodes) => {
         id: 'common',
         eyebrow: '共通',
         title: '安全を先に確認',
-        description: '日数を待たない',
+        description: '備蓄日数の条件なし',
         entries: safetyNodes.map((node) => ({ node, unlockDays: 0 })),
       },
       {
@@ -142,9 +142,9 @@ const buildPresentation = (nodes) => {
       },
       {
         id: 'expansion',
-        eyebrow: '達成後に広げる',
-        title: '暮らしを充実',
-        description: '電源・食・休息',
+        eyebrow: '追加の備蓄',
+        title: '電源・食品・休息用品',
+        description: '品目ごとに必要な備蓄日数を表示',
         entries: expansionNodes,
       },
     ].filter((group) => group.entries.length),
@@ -154,16 +154,16 @@ const buildPresentation = (nodes) => {
 
 const stageMeta = (days) => {
   if (days === 1) return {
-    eyebrow: '着手点',
-    gate: '3項目をそろえて1日分の基礎を確認',
+    eyebrow: '初期目標',
+    gate: '水・食料・携帯トイレが各1日分',
   };
   if (days === 3) return {
     eyebrow: '最低目安',
-    gate: '3日分達成で、電源・食の幅を解放',
+    gate: '3日分で電源や食品の種類を確認',
   };
   return {
     eyebrow: '推奨目安',
-    gate: '7日分達成で、長期化・休息の備えを解放',
+    gate: '7日分で休息用品を確認',
   };
 };
 
@@ -211,7 +211,7 @@ export default function StockpileSkillTree({
   onClaim = () => {},
   onClose = () => {},
   title = '備蓄スキルツリー',
-  description = '水・食料・携帯トイレの枝を、1日・3日・7日の順に下へ育てます。',
+  description = '水・食料・携帯トイレがそれぞれ何日分あるか確認します。',
   initialSelectedId = null,
   longPressMs = STOCKPILE_SKILL_LONG_PRESS_MS,
 }) {
@@ -377,7 +377,6 @@ export default function StockpileSkillTree({
     >
       <header className="stockpile-skill-tree-header">
         <div>
-          <span>HOUSEHOLD STOCKPILE MAP</span>
           <h2 id={titleId}>{title}</h2>
           <p id={descriptionId}>{description}</p>
         </div>
@@ -397,7 +396,7 @@ export default function StockpileSkillTree({
 
           <div className="stockpile-skill-tree-content" data-no-horizontal-scroll="true">
             {presentation.focusGroups.length ? <section className="stockpile-skill-focus" aria-labelledby={`stockpile-focus-${instanceId}`}>
-              <header><div><span>備えの枝</span><h3 id={`stockpile-focus-${instanceId}`}>共通・個別・充実を分ける</h3></div><p>安全と家族固有品は日数を待たず、暮らしの備えは達成ラインから広げます。</p></header>
+              <header><div><h3 id={`stockpile-focus-${instanceId}`}>安全確認と必需品</h3></div><p>住まいの安全と家族の必需品は、備蓄日数に関係なく確認できます。</p></header>
               <div className="stockpile-skill-focus-grid">
                 {presentation.focusGroups.map((group) => <section className="stockpile-skill-focus-group" data-group={group.id} aria-label={`${group.eyebrow}：${group.title}`} key={group.id}>
                   <header><span>{group.eyebrow}</span><b>{group.title}</b><small>{group.description}</small></header>
@@ -414,7 +413,7 @@ export default function StockpileSkillTree({
                         aria-describedby={node.state === 'claimable' ? instructionId : undefined}
                         style={{ '--stockpile-skill-hold-duration': `${holdDuration}ms` }}
                         {...interactionProps(node)}
-                      ><SkillIdentity node={node} /><span><b>{displayTitleForNode(node)}</b><small>{unlockDays ? `${unlockDays}日分から解放・${iconDetailForNode(node)}` : iconDetailForNode(node)}</small></span><em>{STOCKPILE_SKILL_STATE_LABELS[node.state]}</em></button>
+                      ><SkillIdentity node={node} /><span><b>{displayTitleForNode(node)}</b><small>{unlockDays ? `${unlockDays}日分で確認可・${iconDetailForNode(node)}` : iconDetailForNode(node)}</small></span><em>{STOCKPILE_SKILL_STATE_LABELS[node.state]}</em></button>
                     </li>;
                   })}</ul>
                 </section>)}
@@ -423,7 +422,7 @@ export default function StockpileSkillTree({
 
             {presentation.stages.length ? <section className="stockpile-skill-flow" aria-labelledby={`stockpile-flow-${instanceId}`}>
               <header className="stockpile-skill-flow-heading">
-                <div><span>カテゴリを縦に育てる</span><h3 id={`stockpile-flow-${instanceId}`}>3つの列を達成ラインまでそろえる</h3></div>
+                <div><h3 id={`stockpile-flow-${instanceId}`}>品目別の備蓄日数</h3></div>
                 <p>{people}人家族の期限切れ・確認待ちを除いた在庫で計算</p>
               </header>
               <div className="stockpile-skill-column-headings" role="group" aria-label="備蓄カテゴリ">
@@ -501,7 +500,7 @@ export default function StockpileSkillTree({
               {selectedNode.source?.url && <a className="stockpile-skill-tree-source" href={selectedNode.source.url} target="_blank" rel="noreferrer">根拠を確認：{selectedNode.source.label}<span aria-hidden="true">↗</span></a>}
               {selectedNode.state === 'claimable' && <p className="stockpile-skill-tree-claim-note"><Check aria-hidden="true" />条件を確認したら、下のボタンまたはカードの長押しで確定できます。</p>}
               {selectedNode.state === 'claimed' && <p className="stockpile-skill-tree-claimed-note"><Check aria-hidden="true" />この項目は確認済みです。</p>}
-              {selectedNode.state === 'locked' && <p className="stockpile-skill-tree-locked-note"><LockKeyhole aria-hidden="true" />表示されたラインまたは登録条件を満たすと確認できます。安全や家族固有の備えは先に進めてください。</p>}
+              {selectedNode.state === 'locked' && <p className="stockpile-skill-tree-locked-note"><LockKeyhole aria-hidden="true" />必要な日数分の在庫や対象品を登録すると確認できます。</p>}
               {selectedNode.state === 'review' && <p className="stockpile-skill-tree-review-note"><RotateCcw aria-hidden="true" />過去に確認済みですが、現在の条件を満たしているか再確認してください。</p>}
             </div>
             <button
@@ -514,7 +513,7 @@ export default function StockpileSkillTree({
           </> : <>
             <span className="stockpile-skill-tree-empty-symbol" aria-hidden="true"><HeartHandshake /></span>
             <h3>カードを選択</h3>
-            <p>枝のカードを選ぶと、現在量と達成条件をここに表示します。</p>
+            <p>カードを選ぶと、現在量と達成条件が表示されます。</p>
           </>}
         </aside>
       </div>

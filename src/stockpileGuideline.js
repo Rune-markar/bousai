@@ -19,7 +19,7 @@ const DIVERSITY_BRANCHES = Object.freeze([
   {
     id: 'power',
     eyebrow: '停電・情報',
-    title: '電力を多重化する',
+    title: '予備電源を確認する',
     examples: ['ポータブル電源', '太陽光', '発電機'],
     description: '医療機器など止められない用途を最優先にし、通信・照明を含め必要な家庭だけ電源方式を増やします。',
     action: 'power',
@@ -31,9 +31,9 @@ const DIVERSITY_BRANCHES = Object.freeze([
   {
     id: 'food-variety',
     eyebrow: '栄養・食欲',
-    title: '食べ慣れた味を足す',
+    title: '普段食べる食品を登録する',
     examples: ['チョコレート', 'お菓子', '調味料'],
-    description: '同じ主食を増やすだけでなく、栄養と食欲を保てる選択肢を足します。',
+    description: '菓子、飲み物、調味料などの在庫と期限を確認します。',
     action: 'food',
     actionLabel: '食料を確認',
     categories: ['food', 'comfort'],
@@ -43,9 +43,9 @@ const DIVERSITY_BRANCHES = Object.freeze([
   {
     id: 'calm',
     eyebrow: '休息・心のケア（任意）',
-    title: '平常に近い時間を作る',
+    title: '電気を使わない娯楽用品',
     examples: ['トランプ', '本', '子どもの遊び'],
-    description: '家族構成に合わせ、電気を使わず普段に近い時間を持てる物を選びます。',
+    description: '本やトランプ、子どものおもちゃなどを選びます。',
     action: 'comfort',
     actionLabel: '快適用品を確認',
     categories: ['comfort'],
@@ -54,7 +54,7 @@ const DIVERSITY_BRANCHES = Object.freeze([
   {
     id: 'personal',
     eyebrow: '家族固有',
-    title: '代替しにくい物を守る',
+    title: '家族別の必需品を確認する',
     examples: ['常用薬', '乳幼児用品', 'ペット・季節品'],
     description: '日数より先に、切らすと健康や生活へ直結する家族固有品を確認します。',
     action: 'comfort',
@@ -105,13 +105,13 @@ export function buildStockpileGuideline(summary = {}, inventory = [], today = ne
     quantityBoundaryReached,
     nextMessage: nextMilestone
       ? nextMilestone === 1
-        ? '着手点の1日分まで、水・食料・携帯トイレの最短をそろえる'
-        : `${nextMilestone === 3 ? '公的な最低目安' : '推奨目安'}の${nextMilestone}日分まで、水・食料・携帯トイレの最短をそろえる`
+        ? '水・食料・携帯トイレを各1日分用意する'
+        : `${nextMilestone === 3 ? '公的な最低目安' : '推奨目安'}に合わせ、水・食料・携帯トイレを各${nextMilestone}日分用意する`
       : registeredBranches < branches.length
-        ? '7日分を保ちながら、未登録の多様性を一つずつ補う'
+        ? '7日分の在庫に加え、電源・食品の種類・休息用品・家族の必需品を確認する'
         : '量を増やす前に、期限・使い方・家族固有条件を点検する',
     policyMessage: quantityBoundaryReached
       ? '地域リスクと家族事情を確認したうえで、30日分以上は同じ物の上積みより快適性・代替手段・更新しやすさを優先します。'
-      : '8〜30日分の上積みは地域リスクと保管負担で判断し、7日分を整えながら多様性も並行して確認します。',
+      : '8〜30日分を備蓄するかは、地域の災害リスクと保管場所に応じて決めてください。',
   };
 }

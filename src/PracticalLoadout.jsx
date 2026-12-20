@@ -161,7 +161,7 @@ export default function PracticalLoadout({ initialPanel = 'suggestion', taskId, 
       </div>}
       <div className={settings ? `bag-planning-layout panel-${mobilePanel}` : ''}>
         {settings && <section id="bag-suggestion-panel" className="inventory-packer" aria-labelledby="auto-pack-title">
-          {!autoMode ? <div className="bag-auto-mode-empty"><Sparkles /><h3 id="auto-pack-title">自動モードを設定してください</h3><p>方式を選ぶまで、バッグの中身は自動で配列しません。</p><button type="button" onClick={() => setModePickerOpen(true)}>3つの方式から選ぶ</button></div> : autoMode === 'inventory' ? <>
+          {!autoMode ? <div className="bag-auto-mode-empty"><Sparkles /><h3 id="auto-pack-title">自動モードを設定してください</h3><p>方式を選ぶと、持ち出す物の候補が表示されます。</p><button type="button" onClick={() => setModePickerOpen(true)}>3つの方式から選ぶ</button></div> : autoMode === 'inventory' ? <>
             <header className="packer-head"><div><span>自動選定・{packing.profile.stageLabel}</span><h3 id="auto-pack-title">保有備蓄から自動選定</h3><p>期限・重要度・容量から、先に入れる物を提案します。</p></div><b>{packing.items.length}<small>品目を選定</small></b></header>
             <p className="packing-policy">{packing.profile.timing}。{packing.profile.policy}。</p>
             {taskId === 'bag-secondary' && primaryReservation && <p className="packing-reservation-note">一時避難バッグへ先に割り当てた {primaryReservation.items.reduce((sum, item) => sum + item.quantity, 0)} 単位を除外して判定しています。</p>}

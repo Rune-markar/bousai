@@ -18,7 +18,7 @@ describe('character guidance', () => {
     expect(CHARACTERS.every((character) => character.image.endsWith('.webp') && character.imageAlt.includes(character.name))).toBe(true);
   });
 
-  it('uses the selected character voice for the most urgent stock action', () => {
+  it('reports the quantity of the most urgent stock shortage', () => {
     const advice = buildCharacterAdvice({ selectedCharacter: 'riko' }, { rows: [{ id: 'water', name: '水', category: 'water', waterPurpose: 'drinking-cooking', volumeMl: 500, unit: '本', shortage: 3, priority: 'high' }], waterDays: 0, foodDays: 3, toiletDays: 3 });
     expect(advice.text).toContain('不足3本');
     expect(advice.page).toBe('inventory');
@@ -139,7 +139,17 @@ describe('character guidance', () => {
     const result = respondToCharacter({ selectedCharacter: 'akane', characterAffinity: { akane: 99 }, dialogueLog: [] }, 'done');
     expect(result.state.characterAffinity.akane).toBe(100);
     expect(result.state.dialogueLog).toHaveLength(1);
-    expect(result.reply).toContain('勢い');
+    expect(result.reply).toContain('在庫数と期限を更新');
+  });
+
+  it.each(CHARACTERS)('通知に不足数と期限を明記する（$name）', ({ id }) => {
+    const state = safetyReadyState(id);
+    const row = { id: 'battery', name: '乾電池', category: 'light', unit: '本', shortage: 2 };
+    const shortage = buildCharacterAdvice(state, threeDaySummary([row]));
+    expect(shortage.text).toContain('乾電池（不足2本）');
+    const soon = buildCharacterAdvice(state, threeDaySummary([{ ...row, shortage: 0, isExpiring: true, expiry: '2027-01-10' }]));
+    expect(soon.text).toContain('乾電池の期限（2027-01-10）');
+    expect(buildCharacterAdvice(state, threeDaySummary()).text).toBe('現在、補充や期限の確認が必要な品目はありません。');
   });
 
   it('falls back to Hikari for unknown ids', () => expect(getCharacter('unknown').id).toBe('hikari'));

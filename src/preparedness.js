@@ -3,8 +3,7 @@ import { localDateKey, normalizeStockpileTargetDays, usableInventory } from './d
 
 export const PREPAREDNESS_STAGES = [
   {
-    id: 'protect', number: 1, title: '命を守る土台', subtitle: '発災直後を生き抜く', icon: 'shield',
-    clearMessage: '危険を知り、迷わず動くための土台ができました。次は自宅で72時間をしのぐ力を整えましょう。',
+    id: 'protect', number: 1, title: '住まいと避難先の確認', subtitle: '地域の災害リスク、家具の固定、警報、常用薬', icon: 'shield',
     tasks: [
       { id: 'hazard-map', pillar: 'risk', title: '地域の災害リスクを確認', detail: 'ハザードマップで洪水・土砂・津波・地震リスクと避難先を確認する。', action: '自治体のハザードマップを開き、自宅と避難経路に印を付ける', xp: 20, gate: true },
       { id: 'furniture', pillar: 'home', title: '寝室と避難路の安全化', detail: '家具の転倒、ガラス、出口の閉塞を防ぎ、枕元に靴と灯りを置く。', action: '寝室から玄関まで歩き、倒れる家具を1つ固定する', xp: 20, gate: true },
@@ -13,8 +12,7 @@ export const PREPAREDNESS_STAGES = [
     ],
   },
   {
-    id: 'survive72', number: 2, title: '72時間をしのぐ', subtitle: '水・食料・排泄を一体化', icon: 'backpack',
-    clearMessage: '最低限の在宅避難基盤が整いました。次は避難バッグと一週間の継続力へ広げましょう。',
+    id: 'survive72', number: 2, title: '3日分の備蓄', subtitle: '飲料・調理用水、食料、携帯トイレ', icon: 'backpack',
     tasks: [
       { id: 'water-3', pillar: 'water', title: '飲料水を3日分', detail: '1人1日3Lを基準に、家族人数×3日分を確保する。', action: '備蓄画面で水の本数と容量を登録する', xp: 20, auto: 'water3', gate: true },
       { id: 'food-core', pillar: 'food', title: '食料を3日分', detail: '1人1日3食を基準に、主食・たんぱく源・補助食品を揃える。重量による日数はアプリ内の簡易換算。', action: '備蓄画面で食品の重量を登録し、不足分を購入する', xp: 20, auto: 'food3', gate: true },
@@ -25,8 +23,7 @@ export const PREPAREDNESS_STAGES = [
     ],
   },
   {
-    id: 'evacuate', number: 3, title: '避難を二層化', subtitle: '持出しと在宅継続を分ける', icon: 'route',
-    clearMessage: '持ち出す備えと、自宅に残す備えを分けられました。次は一週間と代替手段を確保します。',
+    id: 'evacuate', number: 3, title: '避難バッグの準備', subtitle: '持出品、家族の連絡方法、現金と重要書類', icon: 'route',
     tasks: [
       { id: 'bag-primary', pillar: 'evacuation', title: '1次避難バッグ', detail: '命を守ってすぐ逃げるため、軽量な水・薬・灯り・笛・防寒具をまとめる。', action: '実際に背負い、玄関まで30秒で出られるか試す', xp: 25, gate: true },
       { id: 'bag-secondary', pillar: 'evacuation', title: '2次避難バッグ', detail: '避難生活を続ける着替え、衛生品、充電、書類の控えを別に用意する。', action: '1次バッグと重複させず、後から運ぶ物を箱にまとめる', xp: 25 },
@@ -35,8 +32,7 @@ export const PREPAREDNESS_STAGES = [
     ],
   },
   {
-    id: 'sustain7', number: 4, title: '一週間を継続', subtitle: '途切れても暮らせる冗長性', icon: 'calendar',
-    clearMessage: '一週間を支える備えができました。ここからは電力・通信を自前で回す仕組みへ進みます。',
+    id: 'sustain7', number: 4, title: '7日分の備蓄', subtitle: '水と携帯トイレの補充、調理方法、保管場所', icon: 'calendar',
     tasks: [
       { id: 'water-7', pillar: 'water', title: '水を7日分へ拡張', detail: '飲料水に加え、給水容器と生活用水の確保手段を持つ。', action: '3日分とは別の場所に追加分を分散保管する', xp: 30, auto: 'water7', gate: true },
       { id: 'toilet-7', pillar: 'sanitation', title: 'トイレを7日分へ拡張', detail: '臭気対策、凝固剤、袋、手指衛生まで一組で備える。', action: '一度組み立て、家族全員が使い方を確認する', xp: 25, auto: 'toilet7', gate: true },
@@ -45,8 +41,7 @@ export const PREPAREDNESS_STAGES = [
     ],
   },
   {
-    id: 'energy', number: 5, title: '電力と通信を自立', subtitle: '蓄電・発電・情報の生態系', icon: 'solar',
-    clearMessage: '停電が長引いても情報と最低限の電力を維持できます。最後は復旧力と地域連携です。',
+    id: 'energy', number: 5, title: '停電時の電源と通信', subtitle: '必要な電力量、充電方法、情報の入手先', icon: 'solar',
     tasks: [
       { id: 'power-budget', pillar: 'power', title: '必要電力量を算定', detail: 'スマートフォン、照明、医療・季節家電のW数と使用時間を積み上げる。', action: '絶対に止めたくない機器を3つ選び、Whを計算する', xp: 25, gate: true },
       { id: 'battery-system', pillar: 'power', title: '蓄電池を運用できる', detail: '必要Wh、安全な保管、定期充電、出力端子を実機で確認する。', action: '蓄電池だけでスマートフォンとライトを充電する', xp: 30, gate: true },
@@ -55,8 +50,7 @@ export const PREPAREDNESS_STAGES = [
     ],
   },
   {
-    id: 'recover', number: 6, title: '復旧力を育てる', subtitle: '訓練・記録・助け合い', icon: 'community',
-    clearMessage: '全段階を踏破しました。完成ではなく、季節ごとの訓練と見直しで防災力を維持しましょう。',
+    id: 'recover', number: 6, title: '復旧の準備と訓練', subtitle: '保険の確認、家庭での訓練、地域の連絡先', icon: 'community',
     tasks: [
       { id: 'home-assessment', pillar: 'home', title: '住まいの耐震・保険確認', detail: '耐震性、火災・水害補償、罹災時の記録方法を確認する。', action: '建築年と保険の補償範囲を1枚にまとめる', xp: 25, gate: true },
       { id: 'drill', pillar: 'skills', title: '半日防災訓練', detail: '停電・断水を仮定し、備蓄と機材を実際に使って詰まりを見つける。', action: '次の休日に「電気と水を使わない半日」を予約する', xp: 35, gate: true },
@@ -120,10 +114,10 @@ function validPersistedCompletionIds(state, options = {}) {
 }
 
 export const TARGET_REQUIREMENTS = [
-  { maxDays: 3, stageNumber: 2, label: '72時間をしのぐ力' },
-  { maxDays: 7, stageNumber: 4, label: '一週間を継続する力' },
-  { maxDays: 14, stageNumber: 5, label: '電力・通信まで自立する力' },
-  { maxDays: 30, stageNumber: 6, label: '長期化から復旧する力' },
+  { maxDays: 3, stageNumber: 2, label: '3日分の備蓄' },
+  { maxDays: 7, stageNumber: 4, label: '7日分の備蓄' },
+  { maxDays: 14, stageNumber: 5, label: '停電時の電源と通信' },
+  { maxDays: 30, stageNumber: 6, label: '復旧の準備' },
 ];
 
 export function targetRequirement(days = 7) {
@@ -182,9 +176,8 @@ export function preparednessProgress(state, inventorySummary) {
   const currentStage = stages.find((stage) => stage.unlocked && !stage.gateClear) || stages.find((stage) => stage.done < stage.total) || stages.at(-1);
   const nextTask = currentStage?.tasks.find((task) => !completed.has(task.id) && task.gate) || currentStage?.tasks.find((task) => !completed.has(task.id)) || null;
   const level = Math.min(6, 1 + stages.filter((stage) => stage.gateClear).length);
-  const titles = ['備えの芽', '命を守る人', '72時間サバイバー', '避難設計者', '暮らしの守り手', '自立防災士'];
   const totalDone = ALL_PREPAREDNESS_TASKS.filter((task) => completed.has(task.id)).length;
-  return { completed, automatic, stages, xp, maxXp, level, title: titles[level - 1], weakest, currentStage, nextTask, totalDone, totalTasks: ALL_PREPAREDNESS_TASKS.length };
+  return { completed, automatic, stages, xp, maxXp, level, title: currentStage.title, weakest, currentStage, nextTask, totalDone, totalTasks: ALL_PREPAREDNESS_TASKS.length };
 }
 
 export function hasVerifiedEmergencyLight(state) {

@@ -120,7 +120,7 @@ export default defineConfig(({ mode }) => {
           id: `${appBase}?app-environment=${environment.id}`,
           name: `そなえメモ${environment.isDemo ? ' デモ' : ''}`,
           short_name: `そなえメモ${environment.isDemo ? ' Demo' : ''}`,
-          description: '家庭の防災備蓄を、無理なく続けるためのアプリ',
+          description: '家庭の備蓄品の数量・期限・購入予定と、避難先や緊急連絡先を管理できます。',
           theme_color: '#153e38',
           background_color: '#f7f4ec',
           display: 'standalone',

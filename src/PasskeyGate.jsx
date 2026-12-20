@@ -224,7 +224,6 @@ export default function PasskeyGate({ children, enabled, controlsInMenu = false,
 
   return <main className="passkey-screen"><section className="passkey-card" aria-labelledby="passkey-title">
     <span className="passkey-mark"><KeyRound /></span>
-    <small>PRIVATE MANAGEMENT</small>
     <h1 id="passkey-title">{status.configured ? 'パスキーで本人確認' : '個人管理をはじめる'}</h1>
     <p>{status.configured ? '備蓄・家族・緊急連絡先は、本人確認後に表示します。' : 'この端末の顔・指紋・PINを使うパスキーを登録し、本人だけが管理画面を開けるようにします。'}</p>
     {status.unavailable && <p className="passkey-error" role="alert">認証サーバーへ接続できません。通信またはサーバーを確認し、再接続をお試しください。</p>}
