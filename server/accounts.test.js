@@ -143,3 +143,61 @@ describe('account authorization and persistence', () => {
     expect((await a.call('data', 'GET', undefined, user.id)).status).toBe(401);
   });
 });
+
+describe('家族と本人管理',()=>{
+ it('招待の使い回しと権限外の購入、重複入庫を拒否し、共有を個人用から分離する',async()=>{
+ const a=client(),b=client(),c=client();
+ const alice=await register(a,'管理者','a'),bob=await register(b,'閲覧者','b'),other=await register(c,'他','c');
+ const send=(who,id,action,g,fields={})=>who.call('family','POST',{action,groupId:g?.id,revision:g?.revision,...fields},id);
+ const admin=(...args)=>send(a,alice.user.id,...args),member=(...args)=>send(b,bob.user.id,...args);
+ const group=(await admin('create')).body.group;
+ const {code}= (await admin('invite',group,{role:'viewer'})).body;
+ const joined=(await member('join',null,{code})).body.group;
+ expect((await send(c,other.user.id,'join',null,{code})).status).toBe(403);
+ expect((await member('invite',joined,{role:'editor'})).status).toBe(403);
+ expect((await member('add',joined,{name:'水',stock:2,buy:3,unit:'本'})).status).toBe(403);
+ const g=(await admin('role',joined,{memberId:bob.user.id,role:'editor'})).body.group;
+ const shared=(await member('add',g,{name:'水',stock:2,buy:3,unit:'本',owner:bob.user.id,due:'2027-01-01',note:'非公開'})).body.group;
+ expect(JSON.stringify(shared)).not.toContain('非公開');
+ const id=shared.items[0].id;
+ const responses=await Promise.all([admin('buy',shared,{id}),member('buy',shared,{id})]);
+ expect(responses.map(r=>r.status).sort()).toEqual([200,409]);
+ const after=(await admin('read')).body.group;
+ expect(after.items[0]).toMatchObject({stock:5,buy:0});
+ expect((await member('buy',after,{id})).status).toBe(409);
+ expect((await a.call('data','GET',undefined,alice.user.id)).body.state).toBeNull();
+ expect((await admin('remove',after,{memberId:bob.user.id})).status).toBe(200);
+ expect((await member('read')).body.group).toBeNull();
+ });
+ it('保存世代3件を維持し、本人以外の参照を拒否し、退会時に消去する',async()=>{
+ const a=client(),b=client();
+ const {user,recoveryCode}=await register(a,'本人','a');
+ const other=await register(b,'別人','b');
+ const manage=(action,data={})=>a.call('manage','POST',{action,...data},user.id);
+ for(let i=0;i<6;i++)expect((await a.call('data','PUT',{revision:i,state:{...createDefaultState(),household:i+1}},user.id)).status).toBe(200);
+ expect((await manage('read')).body.backups.map(b=>b.revision)).toEqual([5,4,3]);
+ expect((await manage('backup',{revision:4})).body.state.household).toBe(4);
+ expect((await manage('backup',{revision:1})).status).toBe(409);
+ expect((await b.call('manage','POST',{action:'backup',revision:4},user.id)).status).toBe(409);
+ expect((await manage('delete',{recoveryCode:other.recoveryCode})).status).toBe(403);
+ expect((await manage('delete',{recoveryCode})).status).toBe(200);
+ expect((await a.call('status')).body.user).toBeNull();
+ await expect(readFile(join(directory,user.id+'.json'))).rejects.toThrow();
+ expect((await login(a,user,'a')).status).toBe(401);
+ });
+ it('端末を個別に停止し最後のパスキーを残す',async()=>{
+ const a=client(),b=client();
+ const {user}=await register(a,'本人','a');
+ const manage=(action,data={})=>a.call('manage','POST',{action,...data},user.id);
+ expect((await manage('remove-key',{id:'a'})).status).toBe(409);
+ await register(a,'本人','a2',{backup:true});
+ await login(b,user,'a');
+ const result=(await manage('read')).body;
+ expect(result.devices).toHaveLength(2);
+ expect(result.keys).toHaveLength(2);
+ expect((await manage('revoke',{id:result.devices.find(d=>!d.current).id})).status).toBe(200);
+ expect((await b.call('status')).body.user).toBeNull();
+ expect((await manage('remove-key',{id:'a'})).status).toBe(200);
+ expect((await login(b,user,'a')).status).toBe(401);
+ });
+});

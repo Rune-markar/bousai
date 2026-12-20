@@ -1,3 +1,4 @@
+import {AccountTools} from './AccountTools.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { configureAccountStorage, createDefaultState, parseStateData } from './state.js';
@@ -42,9 +43,11 @@ export default function AccountGate() {
     refresh();
     const check = () => { if (!busyRef.current && document.visibilityState === 'visible') refresh(); };
     const changed = (event) => { if (event.key === 'sonae-account-session-change') { setRecoveryCode(''); setSession(null); refresh(); } };
+    // Learn about revocations while this tab remains in the foreground.
+    const sessionTimer=setInterval(check,60000);
     window.addEventListener('online', check); window.addEventListener('focus', check);
     document.addEventListener('visibilitychange', check); window.addEventListener('storage', changed);
-    return () => { window.removeEventListener('online', check); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); window.removeEventListener('storage', changed); };
+    return () => { clearInterval(sessionTimer); window.removeEventListener('online', check); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); window.removeEventListener('storage', changed); };
   }, [refresh]);
   useEffect(() => {
     if (!session?.user) return;
@@ -212,6 +215,7 @@ export function AccountWorkspace({ user, onAuthLost }) {
           : <button onClick={() => { if (problem === 'load') load(); else { stopped.current = false; flush(); } }}>再試行</button>}
       </div>}
     </section>
+    {initial && <AccountTools request={accountRequest} {...{user,snapshot}}/>}
     {initial && <App initialState={initial} onStateChange={changed} />}
   </>;
 }

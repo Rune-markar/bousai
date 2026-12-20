@@ -8,7 +8,7 @@ const createReader = async (options) => {
   return new BrowserMultiFormatReader(undefined, options);
 };
 
-export default function BarcodeScanner({ initialProduct = null, localProducts = [], onBarcode, onProduct }) {
+export default function BarcodeScanner({ initialProduct = null, localProducts = [], continuous = false, onDetected, onBarcode, onProduct }) {
   const [manualCode, setManualCode] = useState(initialProduct?.barcode || '');
   const [status, setStatus] = useState(initialProduct ? 'found' : 'idle');
   const [message, setMessage] = useState(initialProduct ? '登録済みの商品情報です。' : '');
@@ -39,6 +39,7 @@ export default function BarcodeScanner({ initialProduct = null, localProducts = 
     const code = digitsOnly(rawCode);
     setManualCode(code);
     onBarcode?.(code);
+    if (code) onDetected?.(code);
     if (!code) {
       setStatus('idle');
       setMessage('');
@@ -123,7 +124,12 @@ export default function BarcodeScanner({ initialProduct = null, localProducts = 
     onBarcode?.(code);
   };
 
+  const lastCode = useRef('');
   const acceptDetectedCode = (code) => {
+    if (continuous) {
+      if (lastCode.current !== code) { lastCode.current = code; lookup(code); }
+      return;
+    }
     if (foundRef.current) return;
     foundRef.current = true;
     stopCamera();
@@ -132,6 +138,7 @@ export default function BarcodeScanner({ initialProduct = null, localProducts = 
 
   const startCamera = async () => {
     stopCamera();
+    lastCode.current = '';
     foundRef.current = false;
     setStatus('scanning');
     setMessage('バーコードを枠の中央に合わせてください。');
@@ -155,6 +162,7 @@ export default function BarcodeScanner({ initialProduct = null, localProducts = 
     event.target.value = '';
     if (!file) return;
     stopCamera();
+    lastCode.current = '';
     foundRef.current = false;
     setStatus('scanning');
     setMessage('画像内のバーコードを解析しています…');

@@ -72,3 +72,22 @@ describe('personal SQLite persistence', () => {
     expect(directory.load('a').state).toEqual({ note: '新規' });
   });
 });
+
+it('SQLiteの保存履歴を直近3世代に制限し退会後の遅延書込を防ぐ',()=>{
+ const storage=sqlite(),db=householdStore(storage);
+ for(let i=0;i<6;i++)expect(db.update(i,{n:i+1})).toBe(i+1);
+ expect(db.backups().map(r=>r.revision)).toEqual([5,4,3]);
+ expect(householdStore(storage).backups(4)).toEqual({n:4});
+ db.erase();
+ expect(db.load().state).toBeNull();
+ expect(db.backups()).toEqual([]);
+ expect(db.update(0,{})).toBeNull();
+});
+it('グループに属する人だけを索引に登録する',()=>{
+ const db=directoryStore(sqlite());
+ const g={id:'one',members:[{id:'a'},{id:'b'}]};
+ db.saveFamily(g);expect(db.family('b')).toEqual(g);
+ db.saveFamily({...g,members:[{id:'a'}]});
+ expect(db.family('b')).toBeUndefined();
+ db.saveFamily({...g,members:[]});expect(db.family('a')).toBeUndefined();
+});

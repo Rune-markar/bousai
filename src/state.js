@@ -1,3 +1,4 @@
+import { normalizeOperations } from './operations.js';
 import { normalizeHouseholdTools } from './householdTools.js';
 import { normalizeDestinations, normalizeExpiryKind, normalizeFamilyItems } from './householdPlan.js';
 import { CATEGORY_META, createInitialInventory, daysFromNow, isValidLocalDate, localDateKey, MAX_STOCKPILE_TARGET_DAYS, normalizeStockpileTargetDays, uid } from './domain.js';
@@ -13,7 +14,7 @@ export function configureAccountStorage(userId) {
   RECOVERY_KEY_PREFIX = `${STORAGE_KEY}-recovery`;
 }
 
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 20;
 
 const PRODUCT_LOT_SCHEMA_VERSION = 15;
 
@@ -51,6 +52,9 @@ function normalizeTransaction(entry, index) {
     note: safeText(entry.note),
     reason: safeText(entry.reason),
     source: safeText(entry.source),
+    ...(entry.voided ? {voided:true} : {}),
+    ...(entry.store ? {store:safeText(entry.store).slice(0,80)} : {}),
+    ...(entry.cost ? {cost:Math.max(0,finiteNumber(entry.cost))} : {}),
     ...(entry.source === 'shopping' ? { purchaseTotal: Math.max(0, finiteNumber(entry.purchaseTotal)) } : {}),
     at: safeText(entry.at),
   };
@@ -208,6 +212,11 @@ export function normalizeInventoryItem(item = {}, index = 0) {
     expiryMode,
     expiryKind: expiry ? normalizeExpiryKind(source.expiryKind) : 'unknown',
     note: String(source.note || ''),
+    opened: source.opened === true,
+    caseSize: Math.floor(boundedNumber(source.caseSize, 1, 100000, 1)),
+    cookWater: boundedNumber(source.cookWater, 0, 1000000),
+    cookWh: boundedNumber(source.cookWh, 0, 1000000),
+    cookFuel: boundedNumber(source.cookFuel, 0, 1000000),
     barcode,
     brand: String(source.brand || ''),
     packageSize: String(source.packageSize || ''),
@@ -249,7 +258,7 @@ export function createDefaultState() {
     selectedCharacter: 'hikari',
     characterAffinity: { akane: 0, yui: 0, riko: 0, hikari: 0, noa: 0 },
     dialogueLog: [],
-    householdTools: normalizeHouseholdTools(),
+    ops: normalizeOperations(), householdTools: normalizeHouseholdTools(),
     powerPlan: createDefaultPowerPlan(),
   };
 }
@@ -369,7 +378,7 @@ export function normalizeState(input) {
     selectedCharacter: ['akane', 'yui', 'riko', 'hikari', 'noa'].includes(input.selectedCharacter) ? input.selectedCharacter : 'hikari',
     characterAffinity: Object.fromEntries(['akane', 'yui', 'riko', 'hikari', 'noa'].map((id) => [id, boundedNumber(input.characterAffinity?.[id], 0, 100, 0)])),
     dialogueLog: Array.isArray(input.dialogueLog) ? input.dialogueLog.map(normalizeDialogueEntry).filter(Boolean).slice(0, 100) : [],
-    householdTools: normalizeHouseholdTools(input.householdTools),
+    ops: normalizeOperations(input.ops), householdTools: normalizeHouseholdTools(input.householdTools),
     powerPlan: normalizePowerPlan(input.powerPlan || fallback.powerPlan),
   };
 }
@@ -437,6 +446,7 @@ export function createTransaction(type, item, quantityDelta = 0, note = '', meta
     quantityDelta: finiteNumber(quantityDelta),
     unit: item.unit,
     note,
+    ...(type==='discard' ? {cost:Math.abs(quantityDelta)*(item.price||0)}:{}),
     ...metadata,
     at: new Date().toISOString(),
   };

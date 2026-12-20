@@ -4,11 +4,46 @@ import { monthlyChecks } from './householdTools.js';
 import { FamilyShare } from './FamilyShare.jsx';
 import { FamilyItems } from './FamilyItems.jsx';
 
-function ReviewAssistant({ tasks, summary, state, setPage }) {
+import { seasonTasks } from './insights.js';
+import { availableDays } from './operations.js';
+function ReviewAssistant({ tasks, summary, state, setPage, today }) {
   const [suggestion, suggest] = useState(null);
   const [busy, wait] = useState(false);
   const [available, enable] = useState(() => !!globalThis.LanguageModel?.availability);
+  const usable = availableDays(summary, state.household, {
+    powerOff: true,
+    waterOff: true,
+    profiles: state.ops?.profiles,
+  });
   const pending = tasks.filter((t) => !t.done);
+  if (usable < state.preparedness.targetDays)
+    pending.push({
+      key: 'practice',
+      page: 'practice',
+      title: '停電・断水の献立を確認',
+      detail:
+        '重量換算で通常 ' +
+        summary.foodDays.toFixed(1) +
+        '日、停電・断水時 ' +
+        usable.toFixed(1) +
+        '日。訓練の不足を買い物に反映できます。',
+    });
+  const missed = state.ops?.drills.filter((d) => d.issue && !d.resolved).length || 0;
+  if (missed)
+    pending.push({
+      key: 'issues',
+      page: 'practice',
+      title: '訓練の未解決項目を確認',
+      detail: '前回までの訓練で残った課題が' + missed + '件あります。',
+    });
+  const expiring = summary.rows.filter((r) => r.isExpiring && r.quantity > 0).length;
+  if (expiring)
+    pending.push({
+      key: 'rolling',
+      page: 'rolling',
+      title: '期限順に使う計画を立てる',
+      detail: '期限の近い在庫が' + expiring + '件あります。期限順の一覧から確認できます。',
+    });
   if (!pending.length) return <p>今月の点検は完了しました。来月も実物を確認しましょう。</p>;
   async function recommend() {
     let session;
@@ -25,9 +60,17 @@ function ReviewAssistant({ tasks, summary, state, setPage }) {
       // Only non-identifying counts and fixed task codes go to the device.
       // Free-form output is never shown or used to change the saved data.
       const answer = await session.prompt(
-        'Choose one household review task. inventory = check stock, bag = check personal items, contact = review contact details, season = seasonal checklist. ' +
+        'Choose one household review task. inventory = check stock, bag = check personal items, contact = review contact details, season = seasonal checklist, practice = food under power and water outage, issues = unresolved exercises, rolling = use expiring stock. Outage food days: ' +
+          usable.toFixed(1) +
+          '. Unresolved exercises: ' +
+          missed +
+          '. ' +
           'Due stock items: ' +
           summary.checkDueCount +
+          '. Unusable or unprepared food lots: ' +
+          summary.rows.filter(
+            (r) => r.category === 'food' && (!r.usableQuantity || r.foodPreparation !== 'ready'),
+          ).length +
           '. Expiring items: ' +
           summary.expiringCount +
           '. Contact phone recorded: ' +
@@ -55,10 +98,35 @@ function ReviewAssistant({ tasks, summary, state, setPage }) {
       <b>
         {selected ? '端末AIの提案' : '次の点検'}　{next.title}
       </b>
-      <p>{next.detail}</p>
+      <p>{next.key === 'season' ? seasonTasks(summary.rows, today) : next.detail}</p>
+      {next.key === 'inventory' && (
+        <small>
+          根拠　期限間近 {summary.expiringCount}件・点検対象 {summary.checkDueCount}
+          件・そのまま食べられる登録食品{' '}
+          {
+            summary.rows.filter(
+              (r) => r.category === 'food' && r.usableQuantity && r.foodPreparation === 'ready',
+            ).length
+          }
+          件
+        </small>
+      )}
       <button type="button" onClick={() => setPage(next.page)}>
         確認に進む <ArrowRight />
       </button>
+      {pending.length > 1 && (
+        <details className="ops">
+          <summary>ほかの改善候補と根拠</summary>
+          {pending
+            .filter((t) => t.key !== next.key)
+            .map((t) => (
+              <p key={t.key}>
+                <button onClick={() => setPage(t.page)}>{t.title}</button>　
+                {t.key === 'season' ? seasonTasks(summary.rows, today) : t.detail}
+              </p>
+            ))}
+        </details>
+      )}
       {available && (
         <button type="button" disabled={busy} onClick={recommend}>
           <Sparkles />
@@ -67,7 +135,7 @@ function ReviewAssistant({ tasks, summary, state, setPage }) {
       )}
       <small>
         {available
-          ? '対応端末では件数と登録の有無だけを使います。モデルの追加ダウンロードは行いません。'
+          ? '対応端末では件数・備蓄日数・登録の有無を使います。モデルの追加ダウンロードは行いません。'
           : '端末AIを利用できないため、未完了の項目を順に案内します。'}
       </small>
     </div>
@@ -92,7 +160,7 @@ export function HouseholdReview({ state, setState, summary, today, setPage }) {
       <p>
         毎月、確認をやり直せます。担当は翌月も引き継ぎます。ここでのチェックは実際の在庫や防災力の達成判定を変更しません。
       </p>
-      <ReviewAssistant {...{ tasks, summary, state, setPage }} />
+      <ReviewAssistant {...{ tasks, summary, state, setPage, today }} />
       {tasks.map((t) => (
         <article className="review-task" key={t.key}>
           <div>
@@ -109,7 +177,11 @@ export function HouseholdReview({ state, setState, summary, today, setPage }) {
               onChange={(e) => update(t.key, { owner: e.target.value })}
             />
           </label>
-          <button type="button" aria-pressed={t.done} onClick={() => update(t.key, { date: t.done ? '' : today })}>
+          <button
+            type="button"
+            aria-pressed={t.done}
+            onClick={() => update(t.key, { date: t.done ? '' : today })}
+          >
             {t.done && <Check />}
             {t.done ? t.date + ' 確認済み' : '点検を記録'}
           </button>

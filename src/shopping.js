@@ -3,6 +3,9 @@ import { redistributeProductTargets, uid, stockpileBudgetProjection, portableToi
 import { createTransaction, normalizeInventoryItem } from './state.js';
 import { sharedProductFields } from './inventoryReview.js';
 
+import { mealDrill } from './householdTools.js';
+import { fits } from './operations.js';
+
 const purchaseKey = (name) => name.normalize('NFKC').trim().toLocaleLowerCase('ja');
 
 export function shoppingCandidates(state, summary) {
@@ -70,10 +73,10 @@ export function receiveLot(state, values, { sourceLot, shoppingKey, requests = [
     bagPurchasePlan: state.preparedness.bagPurchasePlan.filter((r) => !bagKeys.has(r.taskId + ':' + r.itemId)),
     familyItems: (state.preparedness.familyItems || []).map((r) => familyIds.has(r.id) ? { ...r, needsPurchase: false } : r),
   } : state.preparedness;
-  const transaction = createTransaction('add', created, created.quantity, note, purchased ? { source: 'shopping', purchaseTotal: created.quantity * created.price } : {});
+  const transaction = createTransaction('add', created, created.quantity, note, purchased ? { source: 'shopping', purchaseTotal: created.quantity * created.price, store:created.purchaseFrom } : {});
   const householdTools = purchased && shoppingKey && state.householdTools?.shopping
     ? { ...state.householdTools, shopping: state.householdTools.shopping.map((entry) =>
-      entry.key === shoppingKey ? { ...entry, count: Math.max(0, entry.count - created.quantity) } : entry) }
+      entry.key === shoppingKey ? { ...entry, checked:false, count: Math.max(0, Math.ceil(entry.count - created.quantity)) } : entry).filter(entry=>entry.key!==shoppingKey||entry.count>0) }
     : state.householdTools;
   return { ...state, householdTools, preparedness, inventory, transactions: [transaction, ...state.transactions].slice(0, 500) };
 }
@@ -112,6 +115,29 @@ export function householdShopping(state, summary, projection, today) {
       row.quantity += part.quantity;
       row.reasons.push(projection.targetDays + '日目標の不足');
       products.set(product, row);
+    }
+  }
+  if(state.ops?.scenario){
+    const scenario={...state.ops.scenario,profiles:state.ops.profiles};
+    // Simulate unopened packages already proposed. A large package used at
+    // breakfast cannot also cover dinner just because its weight is high.
+    const planned=[...products.values()].filter(({lot})=>lot?.category==='food'&&!lot.needsVerification)
+      .map(({lot,quantity})=>({...lot,usableQuantity:Math.ceil(quantity),expiry:''}));
+    const result=mealDrill({ ...summary, rows:[...summary.rows,...planned] },state.household,today,scenario);
+    const gap=result.meals.reduce((sum,m)=>sum+m.missing,0);
+    if(gap>0){
+      const lot=summary.rows.find(r=>r.category==='food'&&fits(r,scenario)&&r.foodWeightG>0&&!r.needsVerification&&!r.isExpired);
+      if(lot){
+        const key='stock:'+lot.productId;
+        const row=products.get(key)||{key,lot,name:lot.name,unit:lot.unit,quantity:0,reasons:[],requests:[]};
+        row.quantity+=result.meals.reduce((sum,m)=>sum+Math.ceil(m.missing/lot.foodWeightG),0);
+        row.reasons.push('訓練条件で不足');
+        products.set(key,row);
+      }else{
+        const other=unmatched.find(r=>r.key==='food');
+        if(other){other.label='食料（訓練条件を確認）';other.missing=Math.max(other.missing,gap);}
+        else unmatched.push({key:'food',label:'訓練用の食料（調理条件を確認）',missing:gap});
+      }
     }
   }
   return { rows: [...products.values()], unmatched };

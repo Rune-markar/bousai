@@ -1,0 +1,168 @@
+.ops {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 15px;
+  color: var(--text, #183733);
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  margin: 12px 0;
+}
+.ops details,
+details.ops,
+.ops fieldset,
+.ops .tool-highlight {
+  background: var(--surface, #fff);
+  border: 1px solid var(--divider, #d2dfdb);
+  border-radius: 15px;
+  padding: 12px;
+  min-width: 0;
+  margin: 10px 0;
+}
+.ops summary {
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 1.5;
+  padding: 5px;
+}
+.ops details[open] > summary,
+details.ops[open] > summary {
+  border-bottom: 1px solid var(--divider, #d2dfdb);
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+}
+.ops .ops-grid,
+.ops-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.ops-row,
+.quick-emergency {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divider, #d2dfdb);
+}
+.ops-row > span {
+  flex: 1 1 130px;
+}
+.ops button,
+.inventory-desk .ops button,
+.history-row button {
+  min-height: 43px;
+  max-width: 100%;
+  background: var(--raised, #f0f6f2);
+  border: 1px solid var(--divider, #c0d5cf);
+  color: var(--text, #154c42);
+  border-radius: 12px;
+  padding: 9px 13px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+  margin: 3px 2px;
+}
+.ops button:hover {
+  border-color: var(--accent, #31766d);
+}
+.ops button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.ops .ops-grid > *,
+.ops label,
+.ops form {
+  min-width: 0;
+  max-width: 100%;
+}
+.ops label,
+.inventory-desk .ops label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 14px;
+  margin-block: 6px;
+}
+.ops :is(input:not([type='checkbox']), select, textarea),
+.inventory-desk .ops :is(input:not([type='checkbox']), select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--divider, #c0d5cf);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  padding: 8px;
+  font-size: 16px;
+  color: inherit;
+  box-sizing: border-box;
+}
+.ops input[type='checkbox'],
+.inventory-desk .ops input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  accent-color: #276756;
+}
+.ops h2 {
+  margin: 22px 0 10px;
+  font-size: 19px;
+}
+.ops p {
+  font-size: 15px;
+  line-height: 1.65;
+  color: inherit;
+}
+.ops small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted, #51685e);
+}
+.ops.emergency summary,
+.ops.emergency button,
+.ops.emergency a {
+  display: block;
+  font-size: 18px;
+  min-height: 56px;
+  padding: 14px;
+  cursor: pointer;
+}
+.ops.quick-emergency button:first-child,
+.ops.emergency form button {
+  background: #993d2f;
+  color: white;
+  border-color: transparent;
+}
+.quick-emergency {
+  border: 0;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.quick-emergency button + button {
+  flex: 1;
+}
+details.offline-card {
+  max-width: 780px;
+  margin: 10px auto;
+}
+@media (max-width: 600px) {
+  .inventory-desk .desk-columns {
+    grid-template-columns: 1fr;
+  }
+  .ops button {
+    margin: 4px 0;
+  }
+  .ops.quick-emergency {
+    gap: 5px;
+  }
+  .ops.quick-emergency button {
+    font-size: 13px;
+    padding: 7px;
+  }
+  .ops.quick-emergency button + button {
+    line-height: 1.4;
+  }
+}

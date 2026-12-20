@@ -6,6 +6,7 @@ import {
   TOILET_USES_PER_PERSON_DAY,
 } from './domain.js';
 
+import { fits } from './operations.js';
 export const MAX_PHOTOS = 6;
 export const PHOTO_LENGTH = 64000;
 const taskKeys = ['inventory', 'bag', 'contact', 'season'];
@@ -53,7 +54,9 @@ export function normalizeHouseholdTools(input) {
         typeof r.date === 'string' &&
         isValidLocalDate(r.date),
     )
-    .map(({ key, count, date, owner }) => ({ key, count, date, owner: label(owner) }));
+    .map(({ key, count, date, owner, checked, expiry, store, price }) => ({ key, count, date, owner: label(owner),
+    ...(checked ? {checked:true}:{}), ...(isValidLocalDate(expiry)?{expiry}:{}), ...(store?{store:label(store)}:{}),
+    ...(Number.isFinite(price)&&price>=0?{price}:{}) }));
   return {
     checks,
     photos,
@@ -133,16 +136,16 @@ export function storageGroups(rows, photos) {
 }
 
 // A practice run has its own quantities. It never writes stock or transactions.
-export function mealDrill(summary, people, today, { days, powerOff, waterOff }) {
+export function mealDrill(summary, people, today, options) {
+  const {days}=options;
+  let cookWater=0,cookWh=0,cookFuel=0;
   const food = summary.rows
     .filter(
       (r) =>
         r.category === 'food' &&
         r.usableQuantity > 0 &&
         r.foodWeightG > 0 &&
-        (r.foodPreparation === 'ready' ||
-          (!powerOff && r.foodPreparation === 'heat') ||
-          (!waterOff && r.foodPreparation === 'water')),
+        fits(r,options),
     )
     .map((r) => ({ ...r, left: Math.floor(r.usableQuantity) }))
     .sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
@@ -157,6 +160,9 @@ export function mealDrill(summary, people, today, { days, powerOff, waterOff }) 
       if (lot.left < 1 || (lot.expiry && lot.expiry < key)) continue;
       const used = Math.min(lot.left, Math.ceil(grams / lot.foodWeightG));
       parts.push(lot.name + ' × ' + used + lot.unit);
+      cookWater+=used*(lot.cookWater||0);
+      cookWh+=used*(lot.cookWh||0);
+      cookFuel+=used*(lot.cookFuel||0);
       lot.left -= used;
       grams -= used * lot.foodWeightG;
       if (grams <= 0) break;
@@ -164,7 +170,7 @@ export function mealDrill(summary, people, today, { days, powerOff, waterOff }) 
     meals.push({ date: key, time: ['朝', '昼', '夕'][n % 3], parts, missing: Math.max(0, grams) });
   }
   return {
-    meals,
+    meals, cookWater,cookWh,cookFuel,
     waterGap: Math.max(0, days * people * WATER_ML_PER_PERSON_DAY - summary.waterMl),
     toiletGap: Math.max(0, days * people * TOILET_USES_PER_PERSON_DAY - summary.toiletUnits),
   };

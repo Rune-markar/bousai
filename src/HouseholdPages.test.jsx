@@ -68,7 +68,8 @@ it('買い物の担当と購入数を引き継ぎ、共有には選んだ項目�
   second.unmount();
   props.today = '2026-12-17';
   view();
-  expect(screen.getByLabelText('飲料水 2Lの購入数')).toHaveValue(15);
+  expect(screen.getByLabelText('飲料水 2Lの購入数')).toHaveValue(6);
+  expect(screen.getByLabelText("飲料水 2Lの担当")).toHaveValue("A");
 });
 
 it('端末AIには個人情報や品名を渡さず、点検コードに限って採用する', async () => {

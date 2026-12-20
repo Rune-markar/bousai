@@ -1,3 +1,4 @@
+import {availableDays} from './operations.js';
 import PreparednessIcon from './PreparednessIcon.jsx';
 import { SceneBagGraphic, SceneHouseGraphic, SceneShelterGraphic } from './HomeIllustrations.jsx';
 import { placeSummary } from './householdPlan.js';
@@ -67,7 +68,8 @@ export function Dashboard({ state, summary, setState, setPage, onRegister, power
     </header>
     {Number(state.preparedness?.requestedHorizonDays) > MAX_STOCKPILE_TARGET_DAYS && <aside className="target-migration-note"><CalendarDays /><span><b>以前の{state.preparedness.requestedHorizonDays}日目標を、量の上限30日へ移行しました</b><small>30日以降は電源・代替手段・個別事情・快適性をスキルツリーで広げます。目標を確認するとこの案内は閉じます。</small></span><button type="button" onClick={() => setTargetOpen(true)}>目標を確認</button></aside>}
 
-    <section className="home-overview-grid" aria-label="自宅から避難先までの備え">
+    <div className="ops quick-emergency"><button onClick={()=>setPage('crisis')}>緊急モード</button><button onClick={()=>setPage('practice')}>停電・断水時の食料　{formatDays(availableDays(summary,state.household,{powerOff:true,waterOff:true,profiles:state.ops?.profiles}))}日分</button></div>
+    <section className="home-overview-grid"  aria-label="自宅から避難先までの備え">
       <article className="home-stock-card" aria-labelledby="home-stock-title">
         <h2 id="home-stock-title">自宅の備蓄</h2>
         <span className="visually-hidden" id="home-stockpile-description">{stockpileDescription}</span>

@@ -1,10 +1,15 @@
 import { useMemo, useState } from 'react';
+import { updateOps } from './operations.js';
+import { StockActions, Batch } from './StockActions.jsx';
 import { ShoppingList } from './ShoppingList.jsx';
 import { applyStocktake } from './stocktake.js';
 import { findInventoryLots } from './inventorySearch.js';
 
 export function InventoryDesk({
-  tab, setTab, projection, state,
+  tab,
+  setTab,
+  projection,
+  state,
   summary,
   setState,
   setModal,
@@ -17,11 +22,20 @@ export function InventoryDesk({
 }) {
   const [selected, select] = useState('');
   const [place, setPlace] = useState('');
-  const [counts, setCounts] = useState({});
+  const drafts = state.ops?.drafts || [];
+  const counts = Object.fromEntries(drafts.filter((d) => d.location === place).map((d) => [d.id, d]));
+  const setCounts = (f) =>
+    updateOps(setState, {
+      drafts: [
+        ...drafts.filter((d) => d.location !== place),
+        ...Object.values(typeof f === 'function' ? f(counts) : f).filter((d) => d.value !== ''),
+      ],
+    });
   const descriptions = useMemo(() => new Map(), [summary.rows]);
-  const rows = useMemo(() => tab === '在庫'
-    ? findInventoryLots(summary.rows, { query }, descriptions)
-    : [], [tab, summary.rows, query, descriptions]);
+  const rows = useMemo(
+    () => (tab === '在庫' ? findInventoryLots(summary.rows, { query }, descriptions) : []),
+    [tab, summary.rows, query, descriptions],
+  );
   const lot = rows.find((r) => r.id === selected) || rows[0];
   function count(row, value) {
     setCounts((old) => ({
@@ -40,12 +54,14 @@ export function InventoryDesk({
   return (
     <section className="inventory-desk card">
       <div className="desk-tools">
-        {tab === '在庫' && <input
-          aria-label="全備蓄を検索"
-          placeholder="品名・保管場所・バーコードを検索"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />}
+        {tab === '在庫' && (
+          <input
+            aria-label="全備蓄を検索"
+            placeholder="品名・保管場所・バーコードを検索"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
         <button onClick={() => setModal('new')}>＋ 新規登録</button>
       </div>
       <div className="desk-tools desk-tabs">
@@ -67,15 +83,12 @@ export function InventoryDesk({
           </button>
         ))}
       </div>
+      {tab === '在庫' && <Batch {...{ state, setState, today, setToast, setModal }} />}
       {tab === '在庫' && (
         <div className="desk-columns">
           <div>
             {rows.map((r) => (
-              <button
-                key={r.id}
-                aria-pressed={lot?.id === r.id}
-                onClick={() => select(r.id)}
-              >
+              <button key={r.id} aria-pressed={lot?.id === r.id} onClick={() => select(r.id)}>
                 {r.name}　{r.quantity}
                 {r.unit}　{r.expiry}
               </button>
@@ -84,24 +97,32 @@ export function InventoryDesk({
           </div>
           {lot && (
             <aside>
-              <b>{lot.name}</b>
+              <b>
+                {lot.name} {lot.opened ? '開封済み' : ''}
+              </b>
+              <StockActions
+                key={lot.id}
+                lot={state.inventory.find((r) => r.id === lot.id)}
+                {...{ state, setState, today, setToast }}
+              />
               <p>
                 {lot.location || '場所未登録'} ／ {lot.expiry || '期限未登録'}
               </p>
-              <button disabled={lot.needsVerification || lot.quantity <= 0} onClick={() => onConsume(lot)}>消費・廃棄を記録</button>
-              <button onClick={() => setModal(lot)}>ロットを編集</button>
-              <button
-                onClick={() =>
-                  setModal({ newLotFrom: lot, suggestedQuantity: 1 })
-                }
-              >
-                補充する
+              <button disabled={lot.needsVerification || lot.quantity <= 0} onClick={() => onConsume(lot)}>
+                消費・廃棄を記録
               </button>
+              <button onClick={() => setModal(lot)}>ロットを編集</button>
+              <button onClick={() => setModal({ newLotFrom: lot, suggestedQuantity: 1 })}>補充する</button>
             </aside>
           )}
         </div>
       )}
-      {tab === '買い物' && <ShoppingList key={today + (state.transactions[0]?.id || '')} {...{ state, summary, projection, today, setModal, setState, setToast }} />}
+      {tab === '買い物' && (
+        <ShoppingList
+          key={today + (state.transactions[0]?.id || '')}
+          {...{ state, summary, projection, today, setModal, setState, setToast }}
+        />
+      )}
       {tab === '棚卸し' && (
         <form
           onSubmit={(e) => {
@@ -115,8 +136,10 @@ export function InventoryDesk({
                 })),
                 today,
               );
-              setState(next);
-              setCounts({});
+              setState({
+                ...next,
+                ops: { ...state.ops, drafts: drafts.filter((d) => d.location !== place) },
+              });
               setToast('棚卸しを保存しました');
             } catch (error) {
               setToast(error.message);
@@ -129,11 +152,10 @@ export function InventoryDesk({
               value={place}
               onChange={(e) => {
                 setPlace(e.target.value);
-                setCounts({});
               }}
             >
               {[
-                ...new Set(['', ...state.inventory.map((r) => r.location)]),
+                ...new Set(['', ...state.inventory.map((r) => r.location), ...drafts.map((d) => d.location)]),
               ].map((p) => (
                 <option key={p} value={p}>
                   {p || '場所未登録'}
@@ -141,6 +163,22 @@ export function InventoryDesk({
               ))}
             </select>
           </label>
+          <p>場所ごとに自動保存・この場所の確認 {Object.keys(counts).length}件</p>
+          <details className="ops">
+            <summary>
+              差異だけを確認（{Object.values(counts).filter((c) => c.previous !== Number(c.value)).length}件）
+            </summary>
+            {Object.values(counts)
+              .filter((c) => c.previous !== Number(c.value))
+              .map((c) => (
+                <p key={c.id}>
+                  {state.inventory.find((r) => r.id === c.id)?.name || '削除済み'}　{c.previous} → {c.value}
+                </p>
+              ))}
+            <button type="button" onClick={() => setCounts({})}>
+              この場所の入力を消去
+            </button>
+          </details>
           {state.inventory
             .filter((r) => r.location === place)
             .map((r) => (
@@ -157,12 +195,7 @@ export function InventoryDesk({
                 />
               </label>
             ))}
-          <button
-            disabled={
-              !Object.keys(counts).length ||
-              Object.values(counts).some((c) => c.value === '')
-            }
-          >
+          <button disabled={!Object.keys(counts).length || Object.values(counts).some((c) => c.value === '')}>
             確認した数量を保存
           </button>
         </form>

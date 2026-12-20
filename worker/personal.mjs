@@ -38,6 +38,8 @@ export class Household extends DurableObject {
     super(ctx, env);
     this.store = householdStore(ctx.storage);
   }
+  async backups(revision){return this.store.backups(revision)}
+  async erase(){return this.store.erase()}
   async load() { return this.store.load(); }
   async update(revision, state) { return this.store.update(revision, state); }
 }
@@ -65,7 +67,7 @@ export default {
     try {
       const result = await route(request, env, url);
       const response = new Response(result.body, result);
-      response.headers.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https://images.openfoodfacts.org; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+      response.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https://images.openfoodfacts.org; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
       response.headers.set('X-Content-Type-Options', 'nosniff');
       response.headers.set('X-Robots-Tag', 'noindex, nofollow');
       response.headers.set('Referrer-Policy', 'no-referrer');

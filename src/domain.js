@@ -635,7 +635,7 @@ export function transactionInsights(transactions = [], now = new Date()) {
   cutoff.setDate(cutoff.getDate() - 30);
   const upperBound = new Date(now);
   const recent = transactions.filter((entry) => {
-    if (!['consume', 'rotate', 'discard'].includes(entry.type)) return false;
+    if (entry.voided || !['consume', 'rotate', 'discard'].includes(entry.type)) return false;
     const occurredAt = new Date(entry.at);
     return Number.isFinite(occurredAt.getTime()) && occurredAt >= cutoff && occurredAt <= upperBound;
   });

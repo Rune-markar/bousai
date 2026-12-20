@@ -5,14 +5,27 @@ import { formatDays } from './formatStockpile.js';
 import { localDateKey } from './domain.js';
 import { mealDrill, monthlyPurchases } from './householdTools.js';
 
-export function Practice({ state, summary, today, setPage }) {
-  const [days, duration] = useState(3);
-  const [powerOff, lights] = useState(true);
-  const [waterOff, tap] = useState(true);
+import { availableDays, updateOps } from './operations.js';
+export function Practice({ state, summary, today, setPage, setState }) {
+  const [gasOff, gas] = useState(state.ops?.scenario?.gasOff ?? false);
+  const [issue, edit] = useState('');
+  const drills = state.ops?.drills || [];
+  const [days, duration] = useState(state.ops?.scenario?.days ?? 3);
+  const [powerOff, lights] = useState(state.ops?.scenario?.powerOff ?? true);
+  const [waterOff, tap] = useState(state.ops?.scenario?.waterOff ?? true);
   const result = useMemo(
-    () => mealDrill(summary, state.household, today, { days, powerOff, waterOff }),
-    [summary, state.household, today, days, powerOff, waterOff],
+    () =>
+      mealDrill(summary, state.household, today, {
+        days,
+        powerOff,
+        waterOff,
+        gasOff,
+        profiles: state.ops?.profiles,
+      }),
+    [summary, state.household, today, days, powerOff, waterOff, gasOff, state.ops?.profiles],
   );
+  const scenario = { days, powerOff, waterOff, gasOff };
+  const gap = result.meals.reduce((sum, m) => sum + m.missing, 0);
   const power = calculatePowerSystem({ ...state.powerPlan, autonomyDays: days });
   return (
     <>
@@ -40,16 +53,89 @@ export function Practice({ state, summary, today, setPage }) {
           <input type="checkbox" checked={waterOff} onChange={(e) => tap(e.target.checked)} />
           断水
         </label>
+        <label>
+          <input type="checkbox" checked={gasOff} onChange={(e) => gas(e.target.checked)} />
+          ガス停止
+        </label>
       </div>
       <div className="tool-highlight">
+        <p>
+          食料　通常 {formatDays(summary.foodDays)}日 → 条件適用{' '}
+          {formatDays(
+            availableDays(summary, state.household, { ...scenario, profiles: state.ops?.profiles }),
+          )}
+          日（重量換算）
+        </p>
+        <p>
+          献立の不足 {gap}g相当 ／ 調理分 {result.cookWater}mL・燃料 {result.cookFuel}g・電力 {result.cookWh}
+          Wh
+        </p>
+        <small>
+          調理資源は登録分の合計です。飲料・調理用水の目安と別に表示します。加熱品は停電またはガス停止時に、家族が除外した食品は常に候補から外します。
+        </small>
         <b>登録した備蓄と{days}日分の差</b>
         <p>
           飲料・調理用水　あと{result.waterGap / 1000}L　／　携帯トイレ　あと{result.toiletGap}回分
         </p>
         {powerOff && <p>電力設計の設定で必要な蓄電池の概算　{power.requiredBatteryWh.toLocaleString()} Wh</p>}
-        <button onClick={() => setPage('inventory', { target: 'shopping' })}>買い物を確認</button>
+        <button
+          onClick={() => {
+            updateOps(setState, { scenario });
+            setPage('inventory', { target: 'shopping' });
+          }}
+        >
+          買い物を確認
+        </button>
         {powerOff && <button onClick={() => setPage('power')}>電力設計を開く</button>}
       </div>
+      <section className="ops">
+        {drills.length > 0 && (
+          <p>
+            前回との差　食料 {gap - drills[0].gap}g・水 {(result.waterGap - drills[0].water) / 1000}L・トイレ{' '}
+            {result.toiletGap - drills[0].toilet}回（不足量の増減）
+          </p>
+        )}
+        <label>
+          未解決の課題
+          <input value={issue} maxLength={160} onChange={(e) => edit(e.target.value)} />
+        </label>
+        <button
+          onClick={() => {
+            updateOps(setState, {
+              drills: [
+                { ...scenario, date: today, issue, gap, water: result.waterGap, toilet: result.toiletGap },
+                ...drills,
+              ].slice(0, 50),
+            });
+            edit('');
+          }}
+        >
+          訓練結果を保存
+        </button>
+        <details>
+          <summary>訓練記録 {drills.length}件</summary>
+          {drills.map((d, i) => (
+            <p key={i}>
+              {d.date}・{d.days}日 {d.powerOff && '停電'} {d.waterOff && '断水'} {d.gasOff && 'ガス停止'} 不足{' '}
+              {d.gap}g {d.water / 1000}L {d.toilet}回{' '}
+              {d.issue && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!d.resolved}
+                    onChange={() =>
+                      updateOps(setState, {
+                        drills: drills.map((x, k) => (i === k ? { ...x, resolved: !x.resolved } : x)),
+                      })
+                    }
+                  />
+                  解決済み　{d.issue}
+                </label>
+              )}
+            </p>
+          ))}
+        </details>
+      </section>
       <h3>期限の近い食品から割り当て</h3>
       <p>
         そのまま食べられる食品を使い、停電時は加熱、断水時は加水が必要な食品を除外します。調理条件や重量が不明な物、使用予定日に期限を過ぎる物は除外します。
@@ -77,7 +163,7 @@ export function Trends({ state }) {
   const max = Math.max(1, ...history.map(value));
   const waste = new Map();
   for (const tx of state.transactions) {
-    if (tx.type !== 'discard') continue;
+    if (tx.voided || tx.type !== 'discard') continue;
     const date = localDateKey(tx.at);
     waste.set(date, (waste.get(date) || 0) + 1);
   }
@@ -87,7 +173,9 @@ export function Trends({ state }) {
         <ChartColumn />
         備蓄日数の推移
       </h1>
-      <p>アプリを利用した日の最終値を新しい順に最大90日分表示します。廃棄件数は保存中の取引履歴から集計します。</p>
+      <p>
+        アプリを利用した日の最終値を新しい順に最大90日分表示します。廃棄件数は保存中の取引履歴から集計します。
+      </p>
       <label>
         表示する項目
         <select value={key} onChange={(e) => select(e.target.value)}>
@@ -126,7 +214,9 @@ export function MonthlyPlan({ plan, budget, setBudget }) {
           min="0"
           max="833333"
           value={monthly}
-          onChange={(e) => setBudget(12 * Math.floor(Math.max(0, Math.min(833333, Number(e.target.value) || 0))))}
+          onChange={(e) =>
+            setBudget(12 * Math.floor(Math.max(0, Math.min(833333, Number(e.target.value) || 0))))
+          }
         />
       </label>
       <p>

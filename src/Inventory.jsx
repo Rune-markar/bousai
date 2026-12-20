@@ -1,4 +1,6 @@
 import { MonthlyPlan } from './Practice.jsx';
+import {cancelUse} from './stockOperations.js';
+import {LotExtras} from './StockActions.jsx';
 import { InventoryDesk } from './InventoryDesk.jsx';
 import { findInventoryLots } from './inventorySearch.js';
 import { expiryLabels, normalizeExpiryKind } from './householdPlan.js';
@@ -312,7 +314,7 @@ export function Inventory({ openShopping, openData = false, query, setQuery, cat
       {(skillClaimableCount > 0 || skillReviewCount > 0) && <span className="stockpile-skill-launcher-alert" aria-hidden="true">!</span>}
     </button>
     <nav className="desk-tools" aria-label="備蓄の記録"><button onClick={() => setPage('storage')}>保管場所マップ</button><button onClick={() => setPage('trends')}>備蓄日数の推移</button></nav>
-    <InventoryHistory transactions={transactions} />
+    <InventoryHistory {...{state,setState,setToast,today,transactions}} />
     {currentConsumeItem && <ConsumptionModal item={currentConsumeItem} onClose={() => setConsumeItem(null)} onSave={consume} />}
     {calculationOpen && <StockpileCalculationDialog summary={summary} items={state.inventory} household={state.household} targetDays={state.preparedness?.targetDays || 7} onClose={() => setCalculationOpen(false)} onShop={() => {
       setCalculationOpen(false);
@@ -347,13 +349,13 @@ export function Inventory({ openShopping, openData = false, query, setQuery, cat
       </article>)}
       {!rows.length && <div className="empty-state">{state.inventory.length ? <Search /> : <PackagePlus />}<h3>{state.inventory.length ? '該当する備蓄品がありません' : '実物を確認して備蓄を登録'}</h3><p>{state.inventory.length ? '検索条件を変えてみてください。' : 'このアプリは未確認のサンプル在庫を加算しません。右下の追加ボタンから、手元にある品を登録してください。'}</p></div>}
     </div>
-    <InventoryHistory transactions={transactions} />
+    <InventoryHistory {...{state,setState,setToast,today,transactions}} />
     {currentConsumeItem && <ConsumptionModal item={currentConsumeItem} onClose={() => setConsumeItem(null)} onSave={consume} />}
     {benchmarkOpen && <PreparednessBenchmarkDialog kind="hygiene" onClose={() => setBenchmarkOpen(false)} />}
   </section>;
 }
 
-const InventoryHistory = memo(function InventoryHistory({ transactions }) {
+const InventoryHistory = memo(function InventoryHistory({ transactions,state,setState,setToast,today }) {
   const [query, setQuery] = useState('');
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
@@ -375,7 +377,7 @@ const InventoryHistory = memo(function InventoryHistory({ transactions }) {
     <div className="operation-panel">
       <div className="insight-strip"><span>30日消費・廃棄<b>{insights.entries30Days}件</b></span><span>うち廃棄<b>{insights.discarded30Days}件</b></span><span>記録回数が最多<b>{insights.topConsumed?.name || '—'}</b></span></div>
       <div className="form-grid"><label><span>履歴の品名</span><input value={query} onChange={change(setQuery)} /></label><label><span>履歴の開始日</span><input type="date" value={from} onChange={change(setFrom)} /></label><label><span>履歴の終了日</span><input type="date" value={until} onChange={change(setUntil)} /></label></div>
-      {rows.slice(0, limit).map((entry) => <div className="history-row" key={entry.id}><span className={`history-type ${entry.type}`}>{{ rotate: '期限順消費', consume: '消費', discard: '廃棄', delete: '削除', edit: '編集', verify: entry.source === 'stocktake' ? '棚卸し' : '実物確認' }[entry.type] || '入庫'}</span><span><b>{entry.name}</b><small>{entry.quantityDelta > 0 ? '+' : ''}{entry.quantityDelta}{entry.unit}・{entry.reason || entry.note || ''}・{new Date(entry.at).toLocaleString('ja-JP')}</small></span></div>)}
+      {rows.slice(0, limit).map((entry) => <div className="history-row" key={entry.id}><span className={`history-type ${entry.type}`}>{{ rotate: '期限順消費', consume: '消費', discard: '廃棄', delete: '削除', edit: '編集', verify: entry.source === 'stocktake' ? '棚卸し' : '実物確認' }[entry.type] || '入庫'}</span><span><b>{entry.name}</b><small>{entry.quantityDelta > 0 ? '+' : ''}{entry.quantityDelta}{entry.unit}・{entry.reason || entry.note || ''}・{new Date(entry.at).toLocaleString('ja-JP')}</small>{entry.voided?'取消済み':['consume','rotate','discard'].includes(entry.type)&&<button onClick={()=>{if(!confirm(entry.name+' '+(-entry.quantityDelta)+entry.unit+'を在庫に戻しますか？'))return;try{setState(cancelUse(state,entry,today));setToast('取り消しました。正しい数量は在庫から記録できます。')}catch(e){setToast(e.message)}}}>記録を取り消す</button>}</span></div>)}
       {!rows.length && <p>該当する履歴はありません</p>}
       <p>{Math.min(limit, rows.length)} / {rows.length}件を表示</p>
       {rows.length > limit && <button className="secondary-button" type="button" onClick={() => setLimit((value) => value + 10)}>さらに10件表示</button>}
@@ -680,7 +682,7 @@ function LiquidCategoryIcon({ category, score, configured }) {
 function ConsumptionModal({ item, onClose, onSave }) {
   const dialogRef = useRef(null);
   useDialogClose(onClose, dialogRef);
-  const [amount, setAmount] = useState(1);
+  const [amount, setAmount] = useState(Math.min(1,item.quantity));
   const expired = Boolean(item.isExpired);
   const [reason, setReason] = useState(expired ? '期限切れ・廃棄' : '日常消費');
   const [note, setNote] = useState('');
@@ -688,7 +690,7 @@ function ConsumptionModal({ item, onClose, onSave }) {
   return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><form ref={dialogRef} className="modal compact-modal" role="dialog" aria-modal="true" aria-labelledby="consumption-title" onSubmit={(event) => { event.preventDefault(); onSave({ amount, reason, note }); }}>
     <div className="modal-title"><div><span className="kicker">CONSUMPTION LOG</span><h2 id="consumption-title">{item.name}を記録</h2></div><button type="button" aria-label="閉じる" onClick={onClose}><X /></button></div>
     {expired && <p className="expired-consumption-note"><AlertTriangle />期限超過分は備蓄日数の対象外です。実物を処理した結果を記録してください。</p>}
-    <div className="form-grid"><label><span>数量（最大 {item.quantity}{item.unit}）</span><input data-dialog-autofocus required type="number" min="1" max={item.quantity} value={amount} onChange={(event) => setAmount(event.target.value)} /></label><label><span>理由</span><select value={reason} onChange={(event) => setReason(event.target.value)}>{expired && <option>既に使用・事後記録</option>}{!expired && <><option>日常消費</option><option>ローリングストック</option><option>非常時使用</option><option>その他</option></>}<option>期限切れ・廃棄</option></select></label></div>
+    <div className="form-grid"><label><span>数量（最大 {item.quantity}{item.unit}）</span><input data-dialog-autofocus required type="number" min="0.000001" step="any" max={item.quantity} value={amount} onChange={(event) => setAmount(event.target.value)} /></label><label><span>理由</span><select value={reason} onChange={(event) => setReason(event.target.value)}>{expired && <option>既に使用・事後記録</option>}{!expired && <><option>日常消費</option><option>ローリングストック</option><option>非常時使用</option><option>その他</option></>}<option>期限切れ・廃棄</option></select></label></div>
     <label className="full"><span>備考</span><input value={note} onChange={(event) => setNote(event.target.value)} placeholder="例：朝食で使用、袋が破損" /></label>
     <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>キャンセル</button><button type="submit" className="primary-button"><Check />{reason === '期限切れ・廃棄' ? '廃棄として記録する' : '記録して在庫を減らす'}</button></div>
   </form></div>;
@@ -701,6 +703,7 @@ function inventoryItemForm(source = null, { newLot = false, suggestedQuantity, p
   const proposedQuantity = Number(suggestedQuantity);
   return {
     ...emptyForm,
+    caseSize:source.caseSize,opened:!newLot&&source.opened,cookWater:source.cookWater,cookWh:source.cookWh,cookFuel:source.cookFuel,
     name: source.name,
     category: source.category === 'unclassified' ? '' : source.category,
     tier: source.tier,
@@ -825,7 +828,7 @@ export function ItemModal({ item, initialItem, initialCategory, suggestedQuantit
     <label className="full"><span>品目名</span><input required data-dialog-autofocus value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="例：飲料水 500ml" /></label>
     <div className="form-grid basic-category-grid"><label><span>カテゴリ</span><select required value={form.category} onChange={(e) => setForm((old) => { const category = e.target.value; return { ...old, category, waterPurpose: category === 'water' && old.category !== 'water' ? '' : old.waterPurpose, expiryMode: old.expiry ? 'dated' : category === 'food' && old.expiryMode === 'no-date-confirmed' ? 'no-date-confirmed' : 'unknown' }; })}><option value="" disabled>分類を選んでください</option>{Object.entries(CATEGORY_META).map(([key, value]) => <option value={key} key={key}>{value.label}</option>)}</select></label><label><span>重要度</span><select value={form.tier} onChange={(e) => set('tier', e.target.value)}><option value="1">Tier 1・生存必須</option><option value="2">Tier 2・継続生活</option><option value="3">Tier 3・快適性</option></select></label></div>
     <aside className={`item-benchmark item-benchmark-${form.category}`} aria-live="polite"><CategoryIcon category={form.category} /><div><small>{categoryGuidance.title}</small><b>{categoryGuidance.primary}</b><p>{categoryGuidance.detail}</p>{categoryGuidance.evidence && <a href={categoryGuidance.evidence.url} target="_blank" rel="noreferrer">根拠：{categoryGuidance.evidence.label}</a>}</div></aside>
-    <div className="form-grid three quick-stock-grid"><label><span>在庫数</span><input required min={purchase ? 1 : 0} type="number" value={form.quantity} onChange={(e) => set('quantity', e.target.value)} /></label><label><span>目標数</span><input required min="0" type="number" value={form.target} onChange={(e) => set('target', e.target.value)} /></label><label><span>単位</span><input required value={form.unit} onChange={(e) => set('unit', e.target.value)} /></label></div>
+    <LotExtras {...{form,setForm}}/><div className="form-grid three quick-stock-grid"><label><span>在庫数</span><input required min={purchase ? 1 : 0} step="any" type="number" value={form.quantity} onChange={(e) => set('quantity', e.target.value)} /></label><label><span>目標数</span><input required min="0" type="number" value={form.target} onChange={(e) => set('target', e.target.value)} /></label><label><span>単位</span><input required value={form.unit} onChange={(e) => set('unit', e.target.value)} /></label></div>
     {form.category === 'food' && <label className="full"><span>食品の調理条件</span><select aria-label="食品の調理条件" value={form.foodPreparation} onChange={(e) => set('foodPreparation', e.target.value)}><option value="unknown">未確認</option><option value="ready">開封してそのまま食べられる（実物確認済み）</option><option value="heat">加熱が必要</option><option value="water">加水が必要</option></select><small>一次バッグの自動選定には、そのまま食べられると確認した食品だけを使います。</small></label>}
     {form.category === 'hygiene' && <label className="full"><span>携帯トイレ用品の1単位あたり回数</span><input type="number" min="1" max="10000" step="1" aria-label="携帯トイレ用品の1単位あたり回数" value={form.toiletUsesPerUnit} onChange={(e) => set('toiletUsesPerUnit', e.target.value)} /><small>1箱50回分なら「50」。在庫の単位が「回分」なら1回として数えます。便袋・凝固剤も包装内の対応回数を入力します。</small></label>}
     {form.category === 'food' && <label className="full amount-input"><span>1単位あたりの食料重量（g）</span><input min="0" type="number" value={form.foodWeightG} onChange={(e) => set('foodWeightG', e.target.value)} placeholder="例：アルファ米1食なら100" /><small>在庫数と掛け、1食150g×1日3食で日数を簡易比較します。450gは公的な必要重量ではありません。</small></label>}
