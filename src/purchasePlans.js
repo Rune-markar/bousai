@@ -1,3 +1,4 @@
+import { installments } from './installments.js';
 import { replacement } from './insights.js';
 import {
   inventorySummary,
@@ -35,13 +36,18 @@ export function offersFor(state, summary, today) {
     if (!prior) rows.push(row);
     else prior.quantity = Math.max(prior.quantity, row.quantity);
   }
-  return rows.map((r) => ({
-    ...r,
-    max: Math.min(10000, Math.ceil(r.quantity)),
-    price: saved.get(r.key)?.price ?? r.lot?.price ?? 0,
-    ml: r.lot ? packingVolumeForItem(r.lot).ml : 0,
-    checked: !!saved.get(r.key)?.checked,
-  }));
+  return rows.map((r) => {
+    const entry = saved.get(r.key);
+    const waiting = entry?.checked ? entry.count : 0;
+    return {
+      waiting,
+      ...r,
+      max: Math.min(10000, Math.max(0, Math.ceil(r.quantity) - waiting)),
+      price: entry?.nextPrice ?? entry?.price ?? r.lot?.price ?? 0,
+      ml: r.lot ? packingVolumeForItem(r.lot).ml : 0,
+      checked: waiting >= Math.ceil(r.quantity),
+    };
+  });
 }
 export function pricePlan(state, offers, draft, today) {
   const lookup = new Map(offers.map((r) => [r.key, r]));
@@ -131,8 +137,15 @@ export function commitShopping(state, offers, draft, today) {
   const entries = new Map(state.householdTools.shopping.map((s) => [s.key, s]));
   const chosen = new Map(draft.lines.map((l) => [l.key, l]));
   for (const r of offers) {
-    if (entries.get(r.key)?.checked) continue;
     const line = chosen.get(r.key);
+    const current = entries.get(r.key);
+    if (current?.checked) {
+      if (!r.checked) {
+        const { nextCount, nextPrice, ...paid } = current;
+        entries.set(r.key, line?.count ? { ...paid, nextCount: line.count, nextPrice: line.price } : paid);
+      }
+      continue;
+    }
     if (r.example && !line?.count) {
       entries.delete(r.key);
       continue;
@@ -155,46 +168,46 @@ export function yearPlan(summary, today, offers, draft, monthly) {
   const pending = offers
     .filter((r) => !r.checked && selected.get(r.key)?.count)
     .map((r) => ({ ...selected.get(r.key), name: r.name, unit: r.unit }));
-  const months = replacement(summary.rows, today).map((m, index) => {
-    const available = index ? monthly : draft.limit;
-    let left = Math.max(0, available - m.cost);
-    const purchases = [];
-    for (const r of pending) {
-      if (!r.price || !r.count) continue;
-      const count = Math.min(r.count, Math.floor(left / r.price));
-      if (count) {
-        purchases.push({ ...r, count });
-        r.count -= count;
-        left -= count * r.price;
-      }
+  const budgets = replacement(summary.rows, today).map((m, i) => ({
+    ...m,
+    allowance: i ? monthly : draft.limit,
+  }));
+  const plan = installments(pending, budgets);
+  const lookup = new Map(offers.map((r) => [r.key, r]));
+  let used = 0,
+    unknown = false;
+  for (const month of plan.months) {
+    for (const r of month.purchases) {
+      const size = lookup.get(r.key)?.ml;
+      if (!size) unknown = true;
+      used += r.count * (size || 0);
     }
-    return {
-      ...m,
-      purchases,
-      available,
-      planned: purchases.reduce((sum, r) => sum + r.count * r.price, 0),
-    };
-  });
-  return { months, remaining: pending.filter((r) => r.count) };
+    month.used = used;
+    month.storageProblem = draft.space > 0 && (unknown || used > draft.space * 1000);
+    month.excess = unknown ? null : Math.max(0, used - draft.space * 1000) / 1000;
+  }
+  return plan;
 }
 export function purchaseEvents(months, today) {
   return months.flatMap((m) => {
     const date = m.month === today.slice(0, 7) ? today : m.month + '-01';
-    const items = [...m.purchases.map((r) => r.name + ' ×' + r.count + r.unit)];
-    if (m.names.length) items.push('期限の確認・更新');
-    return items.length
-      ? [
-          {
-            date,
-            name: ('購入計画 ' + (m.cost + m.planned).toLocaleString() + '円 ' + items.join('、')).slice(
-              0,
-              160,
-            ),
-            kind: '購入',
-            owner: '',
-            done: false,
-          },
-        ]
-      : [];
+    if (!m.purchases.length && !m.names.length) return [];
+    const lines = m.purchases.map((r) => ({ name: r.name, unit: r.unit, count: r.count, price: r.price }));
+    return [
+      {
+        date,
+        kind: '購入',
+        owner: '',
+        done: false,
+        name:
+          '購入計画 ' +
+          (m.cost + m.planned).toLocaleString() +
+          '円 ・ ' +
+          lines.length +
+          '品' +
+          (m.names.length ? ' ・ 更新あり' : ''),
+        purchase: { lines, renewals: m.names, cost: m.cost },
+      },
+    ];
   });
 }

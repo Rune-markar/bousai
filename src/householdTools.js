@@ -1,3 +1,4 @@
+import { installments } from './installments.js';
 import {
   isValidLocalDate,
   localDateKey,
@@ -54,9 +55,19 @@ export function normalizeHouseholdTools(input) {
         typeof r.date === 'string' &&
         isValidLocalDate(r.date),
     )
-    .map(({ key, count, date, owner, checked, expiry, store, price }) => ({ key, count, date, owner: label(owner),
-    ...(checked ? {checked:true}:{}), ...(isValidLocalDate(expiry)?{expiry}:{}), ...(store?{store:label(store)}:{}),
-    ...(Number.isFinite(price)&&price>=0?{price}:{}) }));
+    .map(({ key, count, date, owner, checked, expiry, store, price, nextCount, nextPrice }) => ({
+      key,
+      count,
+      date,
+      owner: label(owner),
+      ...(checked ? { checked: true } : {}),
+      ...(checked && Number.isSafeInteger(nextCount) && nextCount > 0
+        ? { nextCount, nextPrice: Number.isFinite(nextPrice) && nextPrice >= 0 ? nextPrice : price }
+        : {}),
+      ...(isValidLocalDate(expiry) ? { expiry } : {}),
+      ...(store ? { store: label(store) } : {}),
+      ...(Number.isFinite(price) && price >= 0 ? { price } : {}),
+    }));
   return {
     checks,
     photos,
@@ -68,10 +79,18 @@ export function normalizeHouseholdTools(input) {
 }
 
 export function recordDay(history, summary, people, date) {
-  const row = { date, water: summary.waterDays, food: summary.foodDays, toilet: summary.toiletDays, people };
+  const row = {
+    date,
+    water: summary.waterDays,
+    food: summary.foodDays,
+    toilet: summary.toiletDays,
+    people,
+  };
   const last = history.at(-1);
   if (last && Object.keys(row).every((k) => last[k] === row[k])) return history;
-  return [...history.filter((h) => h.date !== date), row].sort((a, b) => a.date.localeCompare(b.date)).slice(-90);
+  return [...history.filter((h) => h.date !== date), row]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-90);
 }
 
 export function monthlyChecks(state, summary, today) {
@@ -137,20 +156,22 @@ export function storageGroups(rows, photos) {
 
 // A practice run has its own quantities. It never writes stock or transactions.
 export function mealDrill(summary, people, today, options) {
-  const {days}=options;
-  let cookWater=0,cookWh=0,cookFuel=0;
+  const { days } = options;
+  let cookWater = 0,
+    cookWh = 0,
+    cookFuel = 0;
   const food = summary.rows
-    .filter(
-      (r) =>
-        r.category === 'food' &&
-        r.usableQuantity > 0 &&
-        r.foodWeightG > 0 &&
-        fits(r,options),
-    )
+    .filter((r) => r.category === 'food' && r.usableQuantity > 0 && r.foodWeightG > 0 && fits(r, options))
     .map((r) => ({ ...r, left: Math.floor(r.usableQuantity) }))
     .sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
   const meals = [];
   for (let n = 0; n < days * 3; n++) {
+    if (options.choices && n % 3 === 0) {
+      const small = options.choices[n / 3]?.small;
+      food.sort((a, b) =>
+        small ? a.foodWeightG - b.foodWeightG : (a.expiry || '9999').localeCompare(b.expiry || '9999'),
+      );
+    }
     const date = new Date(today + 'T12:00:00');
     date.setDate(date.getDate() + Math.floor(n / 3));
     const key = localDateKey(date);
@@ -160,9 +181,9 @@ export function mealDrill(summary, people, today, options) {
       if (lot.left < 1 || (lot.expiry && lot.expiry < key)) continue;
       const used = Math.min(lot.left, Math.ceil(grams / lot.foodWeightG));
       parts.push(lot.name + ' × ' + used + lot.unit);
-      cookWater+=used*(lot.cookWater||0);
-      cookWh+=used*(lot.cookWh||0);
-      cookFuel+=used*(lot.cookFuel||0);
+      cookWater += used * (lot.cookWater || 0);
+      cookWh += used * (lot.cookWh || 0);
+      cookFuel += used * (lot.cookFuel || 0);
       lot.left -= used;
       grams -= used * lot.foodWeightG;
       if (grams <= 0) break;
@@ -170,7 +191,10 @@ export function mealDrill(summary, people, today, options) {
     meals.push({ date: key, time: ['朝', '昼', '夕'][n % 3], parts, missing: Math.max(0, grams) });
   }
   return {
-    meals, cookWater,cookWh,cookFuel,
+    meals,
+    cookWater,
+    cookWh,
+    cookFuel,
     waterGap: Math.max(0, days * people * WATER_ML_PER_PERSON_DAY - summary.waterMl),
     toiletGap: Math.max(0, days * people * TOILET_USES_PER_PERSON_DAY - summary.toiletUnits),
   };
@@ -183,23 +207,17 @@ export function monthlyPurchases(plan, allowance) {
       !r ? [] : r.purchaseSteps || [{ quantity: r.quantity, unitPrice: r.unitPrice, items: [r] }],
     )
     .map(({ quantity, unitPrice, items }) => ({ quantity, unitPrice, items }));
-  const months = [];
-  let balance = 0;
-  for (let month = 1; month <= 12 && queue.length; month++) {
-    balance += allowance;
-    const lines = [];
-    let spent = 0;
-    while (queue.length) {
-      const step = queue[0];
-      const count = Math.min(step.quantity, Math.floor(balance / step.unitPrice));
-      if (!count) break;
-      lines.push(...step.items.map((r) => r.name + ' ' + count + (r.unit || '個')));
-      spent += count * step.unitPrice;
-      balance -= count * step.unitPrice;
-      step.quantity -= count;
-      if (!step.quantity) queue.shift();
-    }
-    months.push({ month, spent, lines });
+  const { months } = installments(
+    queue.map((r) => ({ count: r.quantity, price: r.unitPrice, items: r.items })),
+    Array.from({ length: 12 }, () => ({ allowance, cost: 0 })),
+  );
+  const output = [];
+  let count = queue.reduce((sum, r) => sum + r.quantity, 0);
+  for (const m of months) {
+    if (!count) break;
+    const lines = m.purchases.flatMap((r) => r.items.map((i) => i.name + ' ' + r.count + (i.unit || '個')));
+    count -= m.purchases.reduce((n, r) => n + r.count, 0);
+    output.push({ month: output.length + 1, spent: m.planned, lines });
   }
-  return months;
+  return output;
 }

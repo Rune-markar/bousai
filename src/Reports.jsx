@@ -9,7 +9,7 @@ import { formatDays } from './formatStockpile.js';
 
 export function Calendar({ state, summary, today, setState, pageTarget }) {
   const events = agenda(state, summary, today);
-  const [month, select] = useState(/^\d{4}-\d{2}$/.test(pageTarget)?pageTarget:today.slice(0, 7)),
+  const [month, select] = useState(/^\d{4}-\d{2}$/.test(pageTarget) ? pageTarget : today.slice(0, 7)),
     [owner, filter] = useState('');
   const matching = events.filter((r) => !owner || r.owner === owner);
   const visible = matching.filter((r) => r.date.startsWith(month));
@@ -46,6 +46,22 @@ export function Calendar({ state, summary, today, setState, pageTarget }) {
           </b>
           <span>
             {r.name} {r.owner} {r.done ? '済' : r.date < today ? '日付経過' : ''}
+            {r.purchase && (
+              <details>
+                <summary>購入時の内訳</summary>
+                {r.purchase.lines.map((l, j) => (
+                  <p key={j}>
+                    {l.name} ×{l.count}
+                    {l.unit} ・ 単価 {l.price}円
+                  </p>
+                ))}
+                {!!r.purchase.renewals.length && (
+                  <p>
+                    更新 {r.purchase.cost}円 ・ {r.purchase.renewals.join('、')}
+                  </p>
+                )}
+              </details>
+            )}
           </span>
         </div>
       ))}
@@ -57,7 +73,7 @@ export function Calendar({ state, summary, today, setState, pageTarget }) {
         ops={state.ops}
         setState={setState}
         fields={[
-          ['kind', '種類', ['購入', '点検', '訓練']],
+          ['kind', '種類', ['購入', '点検', '訓練', '見直し']],
           ['date', '予定日', 'date'],
           ['name', '内容'],
           ['owner', '担当'],
@@ -179,7 +195,9 @@ export function Reports({ state, summary, today, setPage }) {
       <small>単価登録済みの候補を優先度・単価順に購入した当日の概算です。</small>
       <button onClick={() => setPage('inventory', { target: 'shopping' })}>買い物へ</button>
       <h2>食品の偏りと季節の点検</h2>
-      <p>{[...grouped].map(([k, n]) => k + ' ' + n + 'g').join(' ／ ') || '食品の登録を確認してください'}</p>
+      <p>
+        {[...grouped].map(([k, n]) => k + ' ' + n + 'g').join(' ／ ') || '食品の登録を確認してください'}
+      </p>
       {total > 0 && (
         <p>
           最多は{dominant[0]}（重量の{Math.round((dominant[1] * 100) / total)}%）

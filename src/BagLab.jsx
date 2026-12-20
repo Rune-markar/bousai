@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LiveResult, Stepper, Field } from './PlanControls.jsx';
-import { newBag, bagStock, practiceGear, bagResult, autoBag, pendingEssentials } from './bagPlans.js';
+import { newBag, bagStock, practiceGear, bagResult, suggestBag, pendingEssentials } from './bagPlans.js';
 import { savePlans, replaceBy } from './planState.js';
 import { packingVolumeForItem } from './packing.js';
 
@@ -34,7 +34,7 @@ function Pack({ state, summary, setState, setPage, setToast, today, member, save
     bag || { ...newBag(state, member), ...(practice ? { capacity: 5, maxKg: 3, empty: 350 } : {}) };
   const edit = (patch) => updateDraft(member, { ...draft, ...patch });
   const { items, used, capacity, weight, missingWeight, canSave } = bagResult(draft, stock);
-  const suggested = autoBag(stock, draft, today);
+  const { chosen: suggested, skipped } = suggestBag(stock, draft, today);
   const compared = bagResult({ ...draft, items: suggested }, stock);
   const required = pendingEssentials(state);
   const overWeight = draft.maxKg > 0 && weight > draft.maxKg * 1000;
@@ -138,13 +138,26 @@ function Pack({ state, summary, setState, setPage, setToast, today, member, save
         </div>
         <small>重さ0は未設定。容量は推定値を含みます。実際に詰めて背負えるか確認してください。</small>
         <div className="pl-actions">
-          <button disabled={!suggested.length} onClick={() => edit({ items: suggested })}>
+          <button
+            disabled={!suggested.length}
+            onClick={() =>
+              edit({
+                items: [
+                  ...suggested,
+                  ...draft.items
+                    .filter((i) => i.grams && !suggested.some((r) => r.id === i.id))
+                    .map((i) => ({ ...i, count: 0 })),
+                ],
+              })
+            }
+          >
             自動案を試す（{liters(compared.used)}）
           </button>
           <button disabled={!draft.items.length} onClick={() => edit({ items: [] })}>
             空にする
           </button>
         </div>
+        {!!skipped.length && <small>自動案で見送り　{skipped.join('、')}</small>}
         {items
           .filter((i) => i.conflict)
           .map((i) => (
@@ -182,7 +195,7 @@ function Pack({ state, summary, setState, setPage, setToast, today, member, save
                 {r.unit}　1{r.unit} 約{liters(packingVolumeForItem(r).ml)}
                 {r.reserved ? ' ・ 他の人に' + r.reserved + r.unit : ''} {r.expiry || ''}
               </small>
-              {!!item.count && (
+              {(!!item.count || draft.maxKg > 0) && (
                 <Field
                   label={r.name + ' 1' + r.unit + 'の重さ（g）'}
                   value={item.grams}

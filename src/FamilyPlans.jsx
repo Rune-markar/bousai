@@ -11,10 +11,12 @@ import {
   Circle,
   CalendarPlus,
 } from 'lucide-react';
-import { missions, rooms, routeFor, schedule, defer } from './missions.js';
-import { savePlans, replaceBy } from './planState.js';
-import { Bar } from './PlanControls.jsx';
-import { isValidLocalDate } from './domain.js';
+import { missions, routeFor, schedule, defer } from './missions.js';
+import { savePlans } from './planState.js';
+import { Bar, Field, Stepper } from './PlanControls.jsx';
+import { roomLayout, previewMove } from './roomLayout.js';
+import { moveStock } from './stockOperations.js';
+import { uid, isValidLocalDate } from './domain.js';
 import { getLoadout } from './loadouts.js';
 import { togglePreparednessTask } from './preparedness.js';
 const roomIcons = {
@@ -42,7 +44,10 @@ function Task({ task: t, ctx, active = false }) {
   const [date, setDate] = useState(today);
   const [owner, setOwner] = useState(t.owner || '');
   const next = t.page || routeFor[t.id];
-  const duplicate = state.ops.events.find((e) => !e.done && e.name === t.title);
+  const duplicate = state.ops.events.find((e) => !e.done && e.taskId === t.id);
+  const due = state.ops.events
+    .filter((e) => e.taskId === t.id && !e.done && e.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
   const manual = !t.key && !t.auto && !getLoadout(t.id) && t.id !== 'furniture';
   function verify() {
     setState((s) => {
@@ -85,6 +90,18 @@ function Task({ task: t, ctx, active = false }) {
             </button>
           )}
         </div>
+        {due && t.done && (
+          <button
+            onClick={() =>
+              setState((s) => ({
+                ...s,
+                ops: { ...s.ops, events: s.ops.events.map((e) => (e === due ? { ...e, done: true } : e)) },
+              }))
+            }
+          >
+            {due.date} {due.owner} の予定も完了にする
+          </button>
+        )}
         {duplicate ? (
           <button onClick={() => setPage('calendar', { target: duplicate.date.slice(0, 7) })}>
             {duplicate.date} の予定を見る
@@ -145,6 +162,16 @@ export function MissionBoard(ctx) {
         </small>
       </section>
       <p>着手しやすい項目を選んでください。実際の確認や在庫の登録で進みます。</p>
+      {[...monthly, ...groups.flatMap((g) => g.tasks)]
+        .filter(
+          (t) => t.done && state.ops.events.some((e) => !e.done && e.taskId === t.id && e.date <= today),
+        )
+        .map((t) => (
+          <section className="pl-card" key={t.id}>
+            <h2>予定の完了を確認</h2>
+            <Task task={t} ctx={ctx} active />
+          </section>
+        ))}
       {picks.map((t) => (
         <section className="pl-card" key={t.id}>
           <Task task={t} ctx={ctx} active />
@@ -237,94 +264,346 @@ export function SkillPaths(ctx) {
     </>
   );
 }
-export function Rooms(ctx) {
-  const { state, summary, today, setPage, setState } = ctx;
-  const { get } = missions(state, summary, today);
-  const [active, select] = useState('kitchen');
-  const places = [...new Set(summary.rows.map((r) => r.location).filter(Boolean))];
-  const layout = rooms.map(([id, label, ids]) => {
-    const config = state.plans.rooms.find((r) => r.id === id);
-    const tasks = ids.map(get);
-    const place = config?.place ?? places.find((p) => p.includes(label)) ?? '';
-    const stock = place ? summary.rows.filter((r) => r.location === place) : [];
-    return {
-      id,
-      label,
-      name: config?.name || label,
-      place,
-      tasks,
-      stock,
-      done: tasks.filter((t) => t.done).length,
-    };
-  });
-  const room = layout.find((r) => r.id === active);
-  const update = (patch) =>
-    savePlans(setState, (p) => ({
-      rooms: replaceBy(p.rooms, 'id', {
-        id: active,
-        name: room.name,
-        place: room.place,
-        ...p.rooms.find((r) => r.id === active),
-        ...patch,
-      }),
-    }));
+const liters = (ml) => +(ml / 1000).toFixed(3) + 'L';
+function TryMove({ room, ctx }) {
+  const { state, today, setState, setToast } = ctx;
+  const [id, select] = useState(''),
+    [target, choose] = useState(''),
+    [count, change] = useState(1);
+  const destination = room.places.includes(target) ? target : room.places[0];
+  const lots = state.inventory.filter((r) => r.quantity >= 1 && r.location !== destination);
+  const lot = lots.find((l) => l.id === id);
+  const plan = lot && previewMove(room, lot, count);
+  const commit = () => {
+    if (!plan?.allowed || !destination) return;
+    setState((s) => moveStock(s, lot, count, destination, today));
+    select('');
+    change(1);
+    setToast('保管場所と移動履歴を更新しました');
+  };
   return (
-    <>
-      <div className="pl-house" aria-label="場所を選択">
-        {layout.map((r) => {
-          const Icon = roomIcons[r.id];
-          return (
-            <button key={r.id} aria-pressed={active === r.id} onClick={() => select(r.id)}>
-              <Icon />
-              <b>{r.name}</b>
-              <span>
-                確認 {r.done}/{r.tasks.length}
-              </span>
-              <Bar value={r.done} max={r.tasks.length} />
-            </button>
-          );
-        })}
-      </div>
-      <section className="pl-card" key={room.id}>
-        <h2>{room.name}の確認</h2>
-        <small>部屋ごとにロードマップの関連項目を表示します。</small>
-        {room.tasks.map((t) => (
-          <Task task={t} ctx={ctx} key={t.id} />
-        ))}
-        <details>
-          <summary>部屋名と保管場所を設定</summary>
+    <div className="pl-item">
+      <h3>ここに移せるか試す</h3>
+      {!destination ? (
+        <p>先に保管場所を設定してください。</p>
+      ) : (
+        <>
           <label>
-            表示名
-            <input
-              maxLength={30}
-              defaultValue={room.name}
-              onBlur={(e) => update({ name: e.target.value.trim() || room.label })}
-            />
-          </label>
-          <label>
-            保管場所
-            <select value={room.place} onChange={(e) => update({ place: e.target.value })}>
-              <option value="">未指定</option>
-              {places.map((p) => (
+            移動先
+            <select
+              value={destination}
+              onChange={(e) => {
+                choose(e.target.value);
+                select('');
+              }}
+            >
+              {room.places.map((p) => (
                 <option key={p}>{p}</option>
               ))}
             </select>
           </label>
+          {!lots.length ? (
+            <small>ほかの場所に移動できる在庫がありません。</small>
+          ) : (
+            <label>
+              移動する品
+              <select
+                value={lot?.id || ''}
+                onChange={(e) => {
+                  select(e.target.value);
+                  change(1);
+                }}
+              >
+                <option value="">在庫から選ぶ</option>
+                {lots.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}　{r.location || '場所未登録'} ・ {r.quantity}
+                    {r.unit} {r.expiry}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {plan && (
+            <>
+              <small>
+                {lot.name} ・ {lot.location || '場所未登録'} → {destination}　{lot.expiry}
+              </small>
+              <div className="pl-line">
+                <b>移す数量（{lot.unit}）</b>
+                <Stepper
+                  name="移す数量"
+                  value={count}
+                  onChange={change}
+                  min={1}
+                  max={Math.floor(lot.quantity)}
+                />
+              </div>
+              <p aria-live="polite">
+                移動後 {liters(plan.after)} ・{' '}
+                {plan.remaining === null
+                  ? '容量未設定'
+                  : plan.remaining < 0
+                    ? liters(-plan.remaining) + '超過'
+                    : '空き ' + liters(plan.remaining)}
+              </p>
+              <small>
+                1{lot.unit}あたり {liters(plan.volume.ml)}（{plan.volume.label}
+                ）。形や置き方により異なります。
+              </small>
+              <button disabled={!plan.allowed} className="pl-primary" onClick={commit}>
+                実際に移したので記録する
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function Rooms(ctx) {
+  const { state, summary, today, setPage, setState } = ctx;
+  const { get } = missions(state, summary, today);
+  const [active, select] = useState('');
+  const [name, rename] = useState(''),
+    [floor, level] = useState(''),
+    [place, change] = useState('');
+  const { layout, locations, used } = roomLayout(state, summary.rows);
+  const visible = layout.filter((r) => !r.hidden);
+  const room = visible.find((r) => r.id === active) || visible[0] || layout[0];
+  const index = visible.indexOf(room);
+  const show = (id) => {
+    select(id);
+    change('');
+  };
+  const save = (rows) => savePlans(setState, () => ({ rooms: rows }));
+  const update = (patch, r = room) => save(layout.map((x) => (x === r ? { ...x, ...patch } : x)));
+  function add(title, where) {
+    const id = 'custom-' + uid();
+    const primary = where + title;
+    save([...layout, { id, name: title, floor: where, places: used.has(primary) ? [] : [primary] }]);
+    show(id);
+    rename('');
+    level('');
+  }
+  function swap(step) {
+    const other = visible[index + step];
+    save(layout.map((x) => (x === room ? other : x === other ? room : x)));
+  }
+  return (
+    <>
+      <div className="pl-house" aria-label="場所を選択">
+        {visible.map((r) => {
+          const Icon = roomIcons[r.id] || Boxes;
+          const done = r.ids.map(get).filter((t) => t.done).length;
+          return (
+            <button key={r.id} aria-pressed={room === r} onClick={() => show(r.id)}>
+              <Icon />
+              <b>
+                {r.name}
+                {r.floor && ' ・ ' + r.floor}
+              </b>
+              <span>
+                確認 {done}/{r.ids.length} ・ 保管 {r.stock.length}件
+              </span>
+              {r.capacity > 0 ? (
+                <>
+                  <small>
+                    {liters(r.ml)} / {r.capacity}L {r.ml > r.capacity * 1000 && '超過'}
+                  </small>
+                  <Bar value={r.ml} max={r.capacity * 1000} />
+                </>
+              ) : (
+                <Bar value={done} max={r.ids.length} />
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <details className="pl-card">
+        <summary>部屋・車・屋外を追加</summary>
+        <div className="pl-fields">
+          <label>
+            部屋名
+            <input value={name} maxLength={30} onChange={(e) => rename(e.target.value)} />
+          </label>
+          <label>
+            階・区画
+            <input
+              placeholder="2階など"
+              value={floor}
+              maxLength={20}
+              onChange={(e) => level(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="pl-actions">
+          <button
+            disabled={!name.trim() || layout.length >= 50}
+            onClick={() => add(name.trim(), floor.trim())}
+          >
+            部屋を追加
+          </button>
+          {['車内', '屋外物置'].map((t) => (
+            <button
+              key={t}
+              disabled={layout.length >= 50 || layout.some((r) => r.name === t)}
+              onClick={() => add(t, '')}
+            >
+              {t}を追加
+            </button>
+          ))}
+        </div>
+        {layout
+          .filter((r) => r.hidden)
+          .map((r) => (
+            <button
+              key={r.id}
+              onClick={() => {
+                update({ hidden: false }, r);
+                show(r.id);
+              }}
+            >
+              {r.name}を再表示
+            </button>
+          ))}
+      </details>
+      <section className="pl-card" key={room.id}>
+        <h2>{room.name}の収納</h2>
+        <div>
+          使用量の目安 {liters(room.ml)}　
+          {room.capacity
+            ? room.capacity * 1000 >= room.ml
+              ? '空き ' + liters(room.capacity * 1000 - room.ml)
+              : liters(room.ml - room.capacity * 1000) + '超過'
+            : '容量未設定'}
+        </div>
+        {room.capacity > 0 && <Bar value={room.ml} max={room.capacity * 1000} />}
+        <small>容積は登録値または品目からの推定です。部屋の保管場所を合算します。</small>
+        <details>
+          <summary>部屋名と保管場所を設定</summary>
+          <div className="pl-fields">
+            <label>
+              表示名
+              <input
+                maxLength={30}
+                defaultValue={room.name}
+                onBlur={(e) => update({ name: e.target.value.trim() || room.label })}
+              />
+            </label>
+            <label>
+              階・区画
+              <input
+                maxLength={20}
+                defaultValue={room.floor}
+                onBlur={(e) => update({ floor: e.target.value.trim() })}
+              />
+            </label>
+          </div>
+          <Field
+            label="収納容量（L・0は未設定）"
+            value={room.capacity}
+            onChange={(capacity) => update({ capacity })}
+            step={0.1}
+          />
+          <div className="pl-actions">
+            <button disabled={index <= 0} onClick={() => swap(-1)}>
+              前へ移動
+            </button>
+            <button disabled={index === visible.length - 1} onClick={() => swap(1)}>
+              後ろへ移動
+            </button>
+            <button
+              disabled={visible.length <= 1}
+              onClick={() => {
+                update({ hidden: true });
+                show('');
+              }}
+            >
+              非表示
+            </button>
+            {room.id.startsWith('custom-') && (
+              <button
+                disabled={visible.length <= 1}
+                onClick={() => {
+                  if (window.confirm('部屋を削除しますか？ 在庫と写真は残ります。')) {
+                    save(layout.filter((r) => r !== room));
+                    show('');
+                  }
+                }}
+              >
+                部屋を削除
+              </button>
+            )}
+          </div>
+          <small>保管場所は1部屋にだけ割り当てられます。解除しても在庫は移動しません。</small>
+          {room.places.map((p) => (
+            <div className="pl-line" key={p}>
+              <span>{p}</span>
+              <button onClick={() => update({ places: room.places.filter((v) => v !== p) })}>解除</button>
+            </div>
+          ))}
+          <label>
+            保管場所
+            <input
+              list="room-places"
+              placeholder="棚の名前を入力または選択"
+              value={place}
+              maxLength={160}
+              onChange={(e) => change(e.target.value)}
+            />
+          </label>
+          <datalist id="room-places">
+            {locations
+              .filter((p) => !used.has(p))
+              .map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+          </datalist>
+          <button
+            disabled={!place.trim() || used.has(place.trim()) || room.places.length >= 50}
+            onClick={() => {
+              update({ places: [...room.places, place.trim()] });
+              change('');
+            }}
+          >
+            {used.has(place.trim()) ? '割り当て済み' : '保管場所を追加'}
+          </button>
         </details>
-        <h3>保管品　{room.stock.length}件</h3>
-        {room.stock.map((r) => (
-          <div className="pl-line" key={r.id}>
-            <span>
-              {r.name}
-              <small>{r.isExpired ? '期限切れ' : r.needsVerification ? '要確認' : r.expiry}</small>
-            </span>
-            <b>
-              {r.quantity}
-              {r.unit}
-            </b>
+        {room.places.map((p) => (
+          <div key={p} className="pl-item">
+            <b>{p}</b>
+            {state.householdTools.photos
+              .filter((photo) => photo.place === p)
+              .map((photo) => (
+                <img key={p} className="pl-photo" alt={p + 'の収納写真'} src={photo.image} />
+              ))}
+            {room.stock
+              .filter((r) => r.location === p)
+              .map((r) => (
+                <div className="pl-line" key={r.id}>
+                  <span>
+                    {r.name}
+                    <small>{r.isExpired ? '期限切れ' : r.needsVerification ? '要確認' : r.expiry}</small>
+                  </span>
+                  <b>
+                    {r.quantity}
+                    {r.unit}
+                  </b>
+                </div>
+              ))}
           </div>
         ))}
-        <button onClick={() => setPage('storage')}>保管場所マップへ</button>
+        <TryMove room={room} ctx={ctx} />
+        <button onClick={() => setPage('storage')}>保管場所マップと写真へ</button>
+      </section>
+      <section className="pl-card">
+        <h2>{room.name}の確認</h2>
+        <small>家全体で共有するロードマップの関連項目です。</small>
+        {room.ids.map((id) => (
+          <Task task={get(id)} ctx={ctx} key={id} />
+        ))}
       </section>
     </>
   );

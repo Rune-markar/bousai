@@ -31,14 +31,11 @@ set -eu
 export REMOTE_HOST_ROLE=cloudflare-publisher
 npm run remote:check
 npm run remote:verify
-npm run build:personal
-npx --yes wrangler@4.171.0 deploy -c wrangler.personal.jsonc --dry-run --var "PASSKEY_ORIGIN:https://${SONAE_DOMAIN}"
-npm run remote:guard-deploy
-npx --yes wrangler@4.171.0 deploy -c wrangler.personal.jsonc --var "PASSKEY_ORIGIN:https://${SONAE_DOMAIN}"
-npm run check:personal -- "https://${SONAE_DOMAIN}/" --match-build
+export SONAE_DOMAIN
+npm run deploy:personal
 ```
 
-4. 配信直後はHTTPSの反映を待って再確認する。`check:personal` はアカウントを新規登録せず未ログイン状態、データ取得の拒否、QRの公開先、個人用マニフェスト、JavaScript、Service Workerを確認する。実機でも新規登録、復旧コードの保存、備蓄登録と再ログインを確認する。
+4. 公開スクリプトは既存のホスト名、Worker名、PASSKEY_ORIGINを照合し、公開ガード、ビルド、試行、配備、公開版の照合を順に行う。配信直後はHTTPSの反映を待って再確認する。`check:personal` はアカウントを新規登録せず未ログイン状態、データ取得の拒否、QRの公開先、個人用マニフェスト、JavaScript、Service Workerを確認する。実機でも新規登録、復旧コードの保存、備蓄登録と再ログインを確認する。
 5. 個人用の動作確認後にGitHubのRepository variable `PERSONAL_APP_URL` に末尾スラッシュを含むURLを設定する。mainの公開前に再度guardを通し、GitHub Pagesを再配備して初期設定とオプションのリンクを確認する。デモのデータ移行は利用者がJSONで個別に行う。
 
 ## 障害対応

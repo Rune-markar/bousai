@@ -11,6 +11,7 @@ export function normalizeRun(input = {}) {
   const v = input || {};
   return {
     capacity: num(v.capacity, 1000000, 1000),
+    nightPercent: Number.isFinite(v.nightPercent) ? num(v.nightPercent, 100) : null,
     charge: num(v.charge, 100, 100),
     solar: num(v.solar, 100000),
     output: num(v.output, 100000),
@@ -21,9 +22,39 @@ export function normalizeRun(input = {}) {
     plan: normalizePowerPlan(v.plan || {}),
   };
 }
+function normalizeDrill(d) {
+  if (!d || !Number.isInteger(d.index) || d.index < 0 || d.index > 8) return null;
+  const days = Math.max(1, Math.floor(num(d.days, 7, 3)));
+  return {
+    days,
+    index: d.index,
+    model: !!d.model,
+    powerOff: !!d.powerOff,
+    waterOff: !!d.waterOff,
+    gasOff: !!d.gasOff,
+    step: Math.floor(num(d.step, days)),
+    choices: Array.from({ length: days }, (_, i) => ({
+      small: !!d.choices?.[i]?.small,
+      economy: !!d.choices?.[i]?.economy,
+    })),
+  };
+}
 export function normalizePlans(raw) {
   const v = raw || {};
   return {
+    drill: normalizeDrill(v.drill),
+    attempts: list(v.attempts)
+      .slice(0, 20)
+      .map((a) => ({
+        date: date(a.date),
+        key: label(a.key, 60000),
+        setup: normalizeDrill(a.setup),
+        food: num(a.food, 1e9),
+        water: num(a.water, 1e9),
+        toilet: num(a.toilet, 1e9),
+        energy: num(a.energy, 1e9),
+      }))
+      .filter((a) => a.setup && a.date),
     budgets: unique(
       list(v.budgets)
         .filter((b) => ['A', 'B', 'C'].includes(b.slot))
@@ -73,10 +104,38 @@ export function normalizePlans(raw) {
       12,
     ),
     run: v.run ? normalizeRun(v.run) : null,
-    rooms: unique(
-      list(v.rooms).map((r) => ({ id: label(r.id), name: label(r.name, 30), place: label(r.place, 200) })),
+    goals: unique(
+      list(v.goals)
+        .map((g) => ({
+          id: label(g.id),
+          name: label(g.name, 40),
+          amount: Math.floor(num(g.amount, 1e9)),
+          saved: Math.floor(num(g.saved, 1e9)),
+          monthly: Math.floor(num(g.monthly, 1e9)),
+          first: date(g.first),
+          cycle: Math.floor(num(g.cycle, 50)),
+        }))
+        .filter((g) => g.id && g.name && g.amount),
       'id',
-      8,
+      50,
+    ),
+    rooms: unique(
+      list(v.rooms)
+        .map((r) => ({
+          id: label(r.id),
+          name: label(r.name, 30),
+          floor: label(r.floor, 20),
+          capacity: num(r.capacity, 100000),
+          places: [
+            ...new Set(
+              (Array.isArray(r.places) ? r.places : [r.place]).map((p) => label(p, 200)).filter(Boolean),
+            ),
+          ].slice(0, 50),
+          hidden: !!r.hidden,
+        }))
+        .filter((r) => r.id),
+      'id',
+      50,
     ),
     focus: label(v.focus),
     later: unique(

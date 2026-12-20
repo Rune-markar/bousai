@@ -105,6 +105,7 @@ export function missions(state, summary, today) {
 export function schedule(s, task, date, owner) {
   const event = {
     kind: task.id === 'drill' ? '訓練' : '点検',
+    taskId: task.id,
     name: task.title,
     date,
     owner: owner.trim(),
@@ -112,7 +113,7 @@ export function schedule(s, task, date, owner) {
   };
   if (
     s.ops.events.length >= 200 ||
-    s.ops.events.some((e) => e.date === date && e.name === event.name && !e.done)
+    s.ops.events.some((e) => e.date === date && e.taskId === task.id && !e.done)
   )
     return s;
   return { ...s, ops: { ...s.ops, events: [...s.ops.events, event] } };

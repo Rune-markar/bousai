@@ -73,13 +73,25 @@ export function bagResult(bag, stock) {
       (!bag.maxKg || weight <= bag.maxKg * 1000),
   };
 }
+export function suggestBag(stock, bag, today) {
+  const items = autoPackInventory(stock, 'bag-primary', bag.capacity, 1, { today }).items;
+  let left = bag.maxKg ? Math.max(0, bag.maxKg * 1000 - bag.empty) : Infinity;
+  const chosen = [],
+    skipped = [];
+  for (const r of items) {
+    const grams =
+      bag.items.find((i) => i.id === r.id)?.grams || stock.find((i) => i.id === r.id)?.grams || 0;
+    const count =
+      bag.maxKg && !grams ? 0 : grams ? Math.min(r.quantity, Math.floor(left / grams)) : r.quantity;
+    if (count) chosen.push({ id: r.id, name: r.name, count, grams });
+    if (count < r.quantity)
+      skipped.push(r.name + ' ×' + (r.quantity - count) + (grams ? '（重量制限）' : '（未計量）'));
+    left -= count * grams;
+  }
+  return { chosen, skipped };
+}
 export function autoBag(stock, bag, today) {
-  return autoPackInventory(stock, 'bag-primary', bag.capacity, 1, { today }).items.map((r) => ({
-    id: r.id,
-    name: r.name,
-    count: r.quantity,
-    grams: bag.items.find((i) => i.id === r.id)?.grams || stock.find((i) => i.id === r.id)?.grams || 0,
-  }));
+  return suggestBag(stock, bag, today).chosen;
 }
 export function pendingEssentials(state) {
   const { packed, exempt } = loadoutStatus(state, 'bag-primary');

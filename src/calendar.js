@@ -28,7 +28,7 @@ export function calendarText(events, today) {
   const reminders = new Map();
   for (const r of events) {
     if (r.done || !isValidLocalDate(r.date) || r.date < today) continue;
-    const kind = ['購入', '点検', '訓練', '期限'].includes(r.kind) ? r.kind : '予定';
+    const kind = ['購入', '点検', '訓練','見直し', '期限'].includes(r.kind) ? r.kind : '予定';
     const date = kind === '期限' ? [today, shift(r.date, -7)].sort()[1] : r.date;
     reminders.set(date + kind, { date, kind });
   }

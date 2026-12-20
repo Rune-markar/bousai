@@ -127,6 +127,7 @@ export default function BudgetLab({ state, summary, today, setPage, setState, se
                 <div className="pl-line">
                   <b>{r.name}</b>
                   <small>
+                    {r.waiting > 0 && '未入庫 ' + r.waiting + r.unit + ' を除く ・ '}
                     {r.example ? '仮商品 ・ ' : ''}上限 {r.max}
                     {r.unit}
                   </small>
@@ -273,7 +274,7 @@ function Year({ summary, today, offers, draft, month, state, setState, setToast,
       events.some((x) => e.date === x.date),
   );
   const blocked =
-    months.some((m) => m.unknown || m.cost > m.available) ||
+    months.some((m) => m.unknown || m.storageProblem || m.cost > m.available) ||
     remaining.length > 0 ||
     state.ops.events.length + events.length > 200;
   const disabled = blocked || conflicts.length > 0 || !events.length;
@@ -282,7 +283,7 @@ function Year({ summary, today, offers, draft, month, state, setState, setToast,
       <summary>12か月に分けて購入する</summary>
       <Field label="翌月以降の月予算（円）" value={budget} max={1e9} onChange={setBudget} />
       <small>
-        初月は今回の予算を使います。登録品の期限月に同額の更新費を先に確保し、選択した品物を購入可能な月に割り当てます。消費量・価格の変化は含みません。
+        初月は今回の予算を使います。登録品の期限月に同額の更新費を先に確保し、選択した品物を購入可能な月に割り当てます。余りは翌月に繰り越します。購入分の収納量は累積し、消費で空きが増える想定は含めません。
       </small>
       {months.map((m) => (
         <div className="pl-item" key={m.month}>
@@ -292,6 +293,14 @@ function Year({ summary, today, offers, draft, month, state, setState, setToast,
               {yen(m.cost + m.planned)} / {yen(m.available)}
             </span>
           </div>
+          <small>
+            繰越 {yen(m.carry)} ・ 月末残高 {yen(m.balance)}
+          </small>
+          {m.storageProblem && (
+            <small role="alert">
+              {m.excess === null ? '収納量が不明です' : '収納が ' + Number(m.excess.toFixed(3)) + 'L 不足'}
+            </small>
+          )}
           <Bar value={m.cost + m.planned} base={m.cost} max={m.available} />
           {!!m.names.length && (
             <small>
@@ -307,7 +316,9 @@ function Year({ summary, today, offers, draft, month, state, setState, setToast,
       )}
       <small>予定は初月が今日、翌月からは毎月1日です。予算設定と在庫は変わりません。</small>
       {blocked && (
-        <small>予算超過・単価不明・未割当がある場合や予定の上限200件を超える場合は登録できません。</small>
+        <small>
+          収納不足・予算超過・単価不明・未割当がある場合や予定の上限200件を超える場合は登録できません。
+        </small>
       )}
       {conflicts.length > 0 ? (
         <button onClick={() => setPage('calendar')}>登録済みの予定を確認</button>

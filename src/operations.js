@@ -25,6 +25,9 @@ export function normalizeOperations(o = {}) {
     drills: list(o?.drills, 50).map((d) => ({
       ...conditions(d),
       date: date(d.date),
+      ...(typeof d.comparison === 'string' && d.comparison.length <= 50000
+        ? { comparison: d.comparison }
+        : {}),
       gap: number(d.gap),
       water: number(d.water),
       toilet: number(d.toilet),
@@ -55,6 +58,23 @@ export function normalizeOperations(o = {}) {
         name: text(p.name),
         date: date(p.date),
         kind: text(p.kind),
+        ...(p.taskId ? { taskId: text(p.taskId) } : {}),
+        ...(p.purchase && Array.isArray(p.purchase.lines)
+          ? {
+              purchase: {
+                cost: number(p.purchase.cost),
+                renewals: Array.isArray(p.purchase.renewals)
+                  ? p.purchase.renewals.slice(0, 5000).map(text)
+                  : [],
+                lines: list(p.purchase.lines, 500).map((r) => ({
+                  name: text(r.name),
+                  count: number(r.count),
+                  unit: text(r.unit),
+                  price: number(r.price),
+                })),
+              },
+            }
+          : {}),
         owner: text(p.owner),
         done: !!p.done,
       }))
@@ -80,7 +100,9 @@ export function availableDays(summary, people, scenario) {
     summary.rows.reduce(
       (g, r) =>
         g +
-        (r.category === 'food' && fits(r, scenario) ? Math.floor(r.usableQuantity || 0) * r.foodWeightG : 0),
+        (r.category === 'food' && fits(r, scenario)
+          ? Math.floor(r.usableQuantity || 0) * r.foodWeightG
+          : 0),
       0,
     ) /
     (people * FOOD_GRAMS_PER_PERSON_DAY)
@@ -115,4 +137,15 @@ export function parseReceipt(raw) {
         : [];
     })
     .slice(0, 100);
+}
+
+export function drillKey(scenario, people, profiles = []) {
+  return JSON.stringify([
+    people,
+    scenario.days,
+    scenario.powerOff,
+    scenario.waterOff,
+    scenario.gasOff,
+    [...new Set(profiles.map((r) => r.productId).filter(Boolean))].sort(),
+  ]);
 }

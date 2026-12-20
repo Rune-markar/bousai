@@ -15,7 +15,7 @@ export function configureAccountStorage(userId) {
   RECOVERY_KEY_PREFIX = `${STORAGE_KEY}-recovery`;
 }
 
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 const PRODUCT_LOT_SCHEMA_VERSION = 15;
 

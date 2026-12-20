@@ -1,5 +1,17 @@
-import { ArrowLeft, Wallet, House, Network, Backpack, BatteryCharging, ListChecks } from 'lucide-react';
+import {
+  Compass,
+  CalendarDays,
+  ArrowLeft,
+  Wallet,
+  House,
+  Network,
+  Backpack,
+  BatteryCharging,
+  ListChecks,
+} from 'lucide-react';
 import { lazy, Suspense } from 'react';
+const AnnualPlan = lazy(() => import('./AnnualPlan.jsx'));
+const DrillLab = lazy(() => import('./DrillLab.jsx'));
 const BudgetLab = lazy(() => import('./BudgetLab.jsx'));
 const PowerLab = lazy(() => import('./PowerLab.jsx'));
 const BagLab = lazy(() => import('./BagLab.jsx'));
@@ -9,8 +21,10 @@ const MissionBoard = familyPage('MissionBoard');
 const Rooms = familyPage('Rooms');
 const SkillPaths = familyPage('SkillPaths');
 export const planPages = {
+  simulation: [DrillLab, Compass, '災害シミュレーション', '1日ずつ選んで再挑戦'],
   missions: [MissionBoard, ListChecks, 'ミッション', '今日の候補から選ぶ'],
   budget: [BudgetLab, Wallet, '購入シミュレーション', '予算と備蓄日数を比較'],
+  annual: [AnnualPlan, CalendarDays, '年間計画', '予定・積立と買い替え費用'],
   rooms: [Rooms, House, '自宅の防災マップ', '部屋ごとの点検と収納'],
   skills: [SkillPaths, Network, '防災スキルツリー', '優先する分野を選ぶ'],
   pack: [BagLab, Backpack, 'バッグの詰め方', '家族に分けて容量を確認'],

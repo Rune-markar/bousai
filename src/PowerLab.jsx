@@ -11,19 +11,20 @@ export default function PowerLab({ state, setState, setPage, setToast }) {
     plan({ devices: { ...run.plan.devices, [r.id]: { ...run.plan.devices[r.id], ...p } } });
   const { system, days, ceiling, reserve, demand, errors } = simulateRun(run);
   const first = days.find((d) => d.gap > 0.001);
+  const status = !system.selected.length
+    ? '使用機器なし'
+    : first
+      ? first.index + 1 + '日目に不足'
+      : run.nightPercent === null
+        ? '日合計は充足・夜間未判定'
+        : '昼夜の電力量は充足';
   return (
     <>
       <section className="pl-score" aria-live="polite">
         <small>変換損失を含む消費 ／ 日</small>
         <div className="pl-line">
           <strong>{Math.ceil(demand)} Wh</strong>
-          <b>
-            {!system.selected.length
-              ? '使用機器なし'
-              : first
-                ? first.index + 1 + '日目に不足'
-                : '期間中の電力量は充足'}
-          </b>
+          <b>{status}</b>
         </div>
         <div className="pl-days">
           {days.map((d) => (
@@ -34,13 +35,24 @@ export default function PowerLab({ state, setState, setPage, setToast }) {
             </div>
           ))}
         </div>
+        {run.nightPercent !== null && (
+          <details>
+            <summary>昼夜の内訳を見る</summary>
+            {days.map((d) => (
+              <small key={d.index}>
+                {d.index + 1}日目　夕方 {Math.floor(d.dusk)}Wh ・ 昼の不足 {Math.ceil(d.dayGap)}Wh ・
+                夜の不足 {Math.ceil(d.nightGap)}Wh
+              </small>
+            ))}
+          </details>
+        )}
         {errors.length > 0 && <small>機器設定に確認事項があります。下の出力欄を確認してください。</small>}
         <small>
           使用可能量 {Math.floor(ceiling)}Wh ／ うち予備 {Math.round(reserve)}Wh
         </small>
       </section>
       <LiveResult>
-        {Math.ceil(demand)}Wh/日 ・ {first ? first.index + 1 + '日目に不足' : '不足なし（電力量）'}
+        {Math.ceil(demand)}Wh/日 ・ {status}
       </LiveResult>
       <section className="pl-card">
         <h2>電源の条件</h2>
@@ -70,6 +82,27 @@ export default function PowerLab({ state, setState, setPage, setToast }) {
             onChange={(sunHours) => plan({ sunHours })}
           />
         </div>
+        <div className="pl-line">
+          <label>
+            夜間に使う割合
+            <select
+              value={run.nightPercent ?? ''}
+              onChange={(e) =>
+                edit({ nightPercent: e.target.value === '' ? null : Number(e.target.value) })
+              }
+            >
+              <option value="">未設定</option>
+              {[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((n) => (
+                <option value={n} key={n}>
+                  {n}%
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <small>
+          昼の余剰分を容量の範囲で蓄え、夜に予備を残して使用します。未設定時は日合計のみの試算です。
+        </small>
         <div className="pl-line">
           <b>停電日数</b>
           <Stepper
@@ -102,7 +135,7 @@ export default function PowerLab({ state, setState, setPage, setToast }) {
             </div>
           ))}
         <small>
-          使用可能率90%・予備20%・変換効率88%・太陽光効率75%。天候の係数は仮定です。日内の発電と消費の時間差は含みません。
+          使用可能率90%・予備20%・変換効率88%・太陽光効率75%。天候の係数は仮定です。時間ごとの変動は含みません。
         </small>
       </section>
       <section className="pl-card">

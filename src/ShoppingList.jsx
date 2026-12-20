@@ -8,7 +8,7 @@ const gap = ({ key, missing }) =>
   key === 'water' ? missing / 1000 + 'L' : Math.ceil(missing) + (key === 'food' ? 'g相当' : '回分');
 const category = { water: 'water', food: 'food', toilet: 'hygiene' };
 export function ShoppingList({ state, summary, projection, today, setModal, setState, setToast }) {
-  const { rows, unmatched } = useMemo(
+  const { rows, unmatched: gaps } = useMemo(
     () => householdShopping(state, summary, projection, today),
     [state, summary, projection, today],
   );
@@ -16,6 +16,15 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
   const saved = new Map((state.householdTools?.shopping || []).map((r) => [r.key, r]));
   const owner = (r) => saved.get(r.key)?.owner || '';
   const amount = (r) => Math.min(Math.ceil(r.quantity), saved.get(r.key)?.count ?? Math.ceil(r.quantity));
+  const unmatched = gaps
+    .map((g) => {
+      const r = rows.find((row) => row.key === 'plan:' + g.key);
+      if (!r) return g;
+      const planned = amount(r) + (saved.get(r.key)?.nextCount || 0);
+      const units = r.lot.volumeMl || r.lot.foodWeightG || r.lot.toiletUsesPerUnit;
+      return { ...g, missing: g.missing - planned * units };
+    })
+    .filter((g) => g.missing > 0);
   const price = (r) => saved.get(r.key)?.price ?? r.lot?.price ?? 0;
   const month = monthReport(state, today.slice(0, 7));
   function save(patches) {
@@ -152,6 +161,12 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
               {r.name}　あと{Math.ceil(r.quantity)}
               {r.unit}
             </strong>
+            {!!saved.get(r.key)?.nextCount && (
+              <small>
+                入庫後の購入予定　{saved.get(r.key).nextCount}
+                {r.unit}
+              </small>
+            )}
             <small>{r.reasons.join('・')}</small>
             <small>{price(r) ? '単価 ' + price(r).toLocaleString() + '円' : '単価未登録'}</small>
             {r.lot && !r.example && (
@@ -161,7 +176,22 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
                     type="checkbox"
                     disabled={!amount(r) || r.lot.needsVerification}
                     checked={!!saved.get(r.key)?.checked}
-                    onChange={(e) => patch(r, { checked: e.target.checked })}
+                    onChange={(e) =>
+                      patch(r, {
+                        checked: e.target.checked,
+                        ...(!e.target.checked
+                          ? {
+                              count: Math.min(
+                                Math.ceil(r.quantity),
+                                amount(r) + (saved.get(r.key)?.nextCount || 0),
+                              ),
+                              price: saved.get(r.key)?.nextPrice ?? price(r),
+                              nextCount: undefined,
+                              nextPrice: undefined,
+                            }
+                          : {}),
+                      })
+                    }
                   />
                   購入済み
                 </label>
@@ -238,7 +268,11 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
             onClick={() =>
               setModal({
                 newLotFrom: r.lot
-                  ? { ...r.lot, price: price(r), purchaseFrom: saved.get(r.key)?.store ?? r.lot.purchaseFrom }
+                  ? {
+                      ...r.lot,
+                      price: price(r),
+                      purchaseFrom: saved.get(r.key)?.store ?? r.lot.purchaseFrom,
+                    }
                   : {
                       name: r.name,
                       category: '',
@@ -265,7 +299,7 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
             <strong>
               {r.label}　あと{gap(r)}
             </strong>
-            <small>商品・内容量を確認して登録してください</small>
+            <small>未割り当て分です。商品・内容量を確認して登録してください</small>
           </div>
           <button onClick={() => setModal({ newItemCategory: category[r.key], purchase: true })}>
             {r.label}を登録

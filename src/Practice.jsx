@@ -5,7 +5,7 @@ import { formatDays } from './formatStockpile.js';
 import { localDateKey } from './domain.js';
 import { mealDrill, monthlyPurchases } from './householdTools.js';
 
-import { availableDays, updateOps } from './operations.js';
+import { drillKey, availableDays, updateOps } from './operations.js';
 export function Practice({ state, summary, today, setPage, setState }) {
   const [gasOff, gas] = useState(state.ops?.scenario?.gasOff ?? false);
   const [issue, edit] = useState('');
@@ -25,6 +25,8 @@ export function Practice({ state, summary, today, setPage, setState }) {
     [summary, state.household, today, days, powerOff, waterOff, gasOff, state.ops?.profiles],
   );
   const scenario = { days, powerOff, waterOff, gasOff };
+  const comparison = drillKey(scenario, state.household, state.ops?.profiles);
+  const previous = drills.find((d) => d.comparison === comparison);
   const gap = result.meals.reduce((sum, m) => sum + m.missing, 0);
   const power = calculatePowerSystem({ ...state.powerPlan, autonomyDays: days });
   return (
@@ -34,6 +36,7 @@ export function Practice({ state, summary, today, setPage, setState }) {
         防災訓練と献立の試算
       </h1>
       <p>{state.household}人分の練習です。在庫・履歴・電力設定は変わりません。</p>
+      <button onClick={() => setPage('simulation')}>1日ずつ災害訓練を試す</button>
       <div className="practice-conditions">
         <label>
           訓練期間
@@ -67,7 +70,8 @@ export function Practice({ state, summary, today, setPage, setState }) {
           日（重量換算）
         </p>
         <p>
-          献立の不足 {gap}g相当 ／ 調理分 {result.cookWater}mL・燃料 {result.cookFuel}g・電力 {result.cookWh}
+          献立の不足 {gap}g相当 ／ 調理分 {result.cookWater}mL・燃料 {result.cookFuel}g・電力{' '}
+          {result.cookWh}
           Wh
         </p>
         <small>
@@ -77,7 +81,9 @@ export function Practice({ state, summary, today, setPage, setState }) {
         <p>
           飲料・調理用水　あと{result.waterGap / 1000}L　／　携帯トイレ　あと{result.toiletGap}回分
         </p>
-        {powerOff && <p>電力設計の設定で必要な蓄電池の概算　{power.requiredBatteryWh.toLocaleString()} Wh</p>}
+        {powerOff && (
+          <p>電力設計の設定で必要な蓄電池の概算　{power.requiredBatteryWh.toLocaleString()} Wh</p>
+        )}
         <button
           onClick={() => {
             updateOps(setState, { scenario });
@@ -89,10 +95,14 @@ export function Practice({ state, summary, today, setPage, setState }) {
         {powerOff && <button onClick={() => setPage('power')}>電力設計を開く</button>}
       </div>
       <section className="ops">
-        {drills.length > 0 && (
+        {!!drills.length && !previous && (
+          <p>同じ人数・日数・停止条件・除外食品の記録がないため、前回との比較は行いません。</p>
+        )}
+        {previous && (
           <p>
-            前回との差　食料 {gap - drills[0].gap}g・水 {(result.waterGap - drills[0].water) / 1000}L・トイレ{' '}
-            {result.toiletGap - drills[0].toilet}回（不足量の増減）
+            同じ条件の前回（{previous.date}）との差　食料 {gap - previous.gap}g・水{' '}
+            {(result.waterGap - previous.water) / 1000}L・トイレ {result.toiletGap - previous.toilet}
+            回（不足量の増減）
           </p>
         )}
         <label>
@@ -103,7 +113,15 @@ export function Practice({ state, summary, today, setPage, setState }) {
           onClick={() => {
             updateOps(setState, {
               drills: [
-                { ...scenario, date: today, issue, gap, water: result.waterGap, toilet: result.toiletGap },
+                {
+                  ...scenario,
+                  comparison,
+                  date: today,
+                  issue,
+                  gap,
+                  water: result.waterGap,
+                  toilet: result.toiletGap,
+                },
                 ...drills,
               ].slice(0, 50),
             });
@@ -116,8 +134,18 @@ export function Practice({ state, summary, today, setPage, setState }) {
           <summary>訓練記録 {drills.length}件</summary>
           {drills.map((d, i) => (
             <p key={i}>
-              {d.date}・{d.days}日 {d.powerOff && '停電'} {d.waterOff && '断水'} {d.gasOff && 'ガス停止'} 不足{' '}
-              {d.gap}g {d.water / 1000}L {d.toilet}回{' '}
+              {d.date}・{d.days}日 {d.powerOff && '停電'} {d.waterOff && '断水'} {d.gasOff && 'ガス停止'}{' '}
+              不足 {d.gap}g {d.water / 1000}L {d.toilet}回{' '}
+              <button
+                onClick={() => {
+                  duration(d.days);
+                  lights(d.powerOff);
+                  tap(d.waterOff);
+                  gas(d.gasOff);
+                }}
+              >
+                期間と停止条件を再現
+              </button>
               {d.issue && (
                 <label>
                   <input

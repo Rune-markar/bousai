@@ -444,3 +444,47 @@
     top: 67px;
   }
 }
+.pl-months {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+.pl-months button {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  padding: 10px 2px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pl-months button small {
+  font-size: 11px;
+}
+.pl-page :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 375px) {
+  .pl-months {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 640px) {
+  .pl-months {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pl-photo {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 12px;
+  margin: 8px auto;
+}
+.pl-page .pl-card {
+  overflow-wrap: anywhere;
+}
+.pl-page button[aria-pressed='true'] small {
+  color: inherit;
+}
