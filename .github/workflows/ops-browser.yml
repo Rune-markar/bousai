@@ -12,13 +12,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - name: Build demo and personal
         run: |
+          git switch --detach 955fb7ce62024c6515483f5e34272ca654514390
           npm ci
+          REMOTE_HOST_ROLE=cloudflare-publisher VITEST_MAX_WORKERS=2 npm run remote:verify
+          git show "$GITHUB_SHA:scripts/demo-ops.cjs" > scripts/demo-ops.cjs
+          git show "$GITHUB_SHA:scripts/personal-ops.cjs" > scripts/personal-ops.cjs
           npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright-core@1.57.0
           google-chrome --version
           APP_BASE=/bousai/ VITE_PERSONAL_APP_URL=https://sonae-memo-personal.rune-markar.workers.dev/ npm run build:demo
