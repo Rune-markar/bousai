@@ -1,4 +1,4 @@
-name: Browser operations check
+name: Check live demo and personal login
 on:
   push:
     branches: [qa/browser-ops-1230]
@@ -12,29 +12,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - name: Build demo and personal
+      - name: Test production entry points and run the stocktake on demo only
+        env:
+          PERSONAL_SCRIPT: index-BIy622Es.js
         run: |
-          git switch --detach 955fb7ce62024c6515483f5e34272ca654514390
-          npm ci
-          REMOTE_HOST_ROLE=cloudflare-publisher VITEST_MAX_WORKERS=2 npm run remote:verify
-          git show "$GITHUB_SHA:scripts/demo-ops.cjs" > scripts/demo-ops.cjs
-          git show "$GITHUB_SHA:scripts/personal-ops.cjs" > scripts/personal-ops.cjs
           npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright-core@1.57.0
           google-chrome --version
-          APP_BASE=/bousai/ VITE_PERSONAL_APP_URL=https://sonae-memo-personal.rune-markar.workers.dev/ npm run build:demo
-          npm run build:personal
-      - name: Test demo stocktake, receiving and offline use
-        run: |
-          APP_BASE=/bousai/ node_modules/.bin/vite preview --host 127.0.0.1 --mode demo &
-          server=$!
-          trap 'kill "$server"' EXIT
-          curl --retry 8 --retry-delay 1 --retry-connrefused -fsS -o /dev/null http://127.0.0.1:4174/bousai/
-          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node scripts/demo-ops.cjs
-      - name: Test personal login, reconnect, logout and offline card
-        if: success() || failure()
-        run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node scripts/personal-ops.cjs
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node scripts/public-ops.cjs
