@@ -303,13 +303,28 @@ function App({ initialState, onStateChange } = {}) {
   useEffect(() => {
     if (visitChecked.current) return;
     visitChecked.current = true;
-    const last = state.lastVisitAt ? new Date(state.lastVisitAt).getTime() : 0;
-    const hours = last ? (Date.now() - last) / 3600000 : 0;
-    if (hours >= 12 && summary.notificationCount && 'Notification' in window && Notification.permission === 'granted') {
+    const allowed = 'Notification' in window && Notification.permission === 'granted';
+    const now = new Date().toISOString();
+    let previous = state.lastVisitAt;
+    if (onStateChange) {
+      // Opening another tab must not advance the household revision or rotate its backups.
+      if (!allowed) return;
+      try {
+        const key = STORAGE_KEY + '-notification-visit';
+        previous = localStorage.getItem(key) || previous;
+        localStorage.setItem(key, now);
+      } catch {
+        // Without a device timestamp we cannot suppress repeat notifications.
+        return;
+      }
+    } else {
+      setState((old) => ({ ...old, lastVisitAt: now }));
+    }
+    const hours = previous ? (Date.now() - Date.parse(previous)) / 3600000 : 0;
+    if (allowed && hours >= 12 && summary.notificationCount) {
       const advice = buildCharacterAdvice(state, summary);
       showDeviceNotification(`${getCharacter(state.selectedCharacter).name}からのお知らせ`, { body: advice.text, icon: `${import.meta.env.BASE_URL}favicon.svg` });
     }
-    setState((old) => ({ ...old, lastVisitAt: new Date().toISOString() }));
   }, []);
 
   const updateInventory = (inventory, message, transaction = null) => {
