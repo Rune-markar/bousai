@@ -1,0 +1,35 @@
+name: Browser operations check
+on:
+  push:
+    branches: [qa/browser-ops-1230]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build demo and personal
+        run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright-core@1.57.0
+          google-chrome --version
+          APP_BASE=/bousai/ VITE_PERSONAL_APP_URL=https://sonae-memo-personal.rune-markar.workers.dev/ npm run build:demo
+          npm run build:personal
+      - name: Test demo stocktake, receiving and offline use
+        run: |
+          APP_BASE=/bousai/ node_modules/.bin/vite preview --host 127.0.0.1 --mode demo &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 8 --retry-delay 1 --retry-connrefused -fsS -o /dev/null http://127.0.0.1:4174/bousai/
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node scripts/demo-ops.cjs
+      - name: Test personal login, reconnect, logout and offline card
+        if: success() || failure()
+        run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node scripts/personal-ops.cjs
