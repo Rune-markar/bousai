@@ -70,3 +70,20 @@ it('津波のチェックから開いた緊急メモに初動を引き継ぎ、�
   navigate('緊急メモ');
   expect(screen.getByRole('region', { name: '緊急時に確認する順序' })).toHaveTextContent('今いる場所で身の安全を確保し、災害の種類を確認');
 });
+
+it.each(['default', 'granted'])('keeps notification visits out of account writes (%s)', (permission) => {
+  const initial = createDefaultState();
+  const change = vi.fn();
+  vi.stubGlobal('Notification', { permission });
+  try {
+    render(<App initialState={initial} onStateChange={change} />);
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(change.mock.calls[0][0]).toBe(initial);
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    const visit = localStorage.getItem(STORAGE_KEY + '-notification-visit');
+    if (permission === 'granted') expect(Date.parse(visit)).toBeGreaterThan(0);
+    else expect(visit).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ReminderSettings } from './Reminders.jsx';
 import { download, calendarText } from './calendar.js';
 import { localDateKey } from './domain.js';
-import { parseStateData } from './state.js';
+import { parseStateData, STORAGE_KEY } from './state.js';
 const roles = { admin: '管理者', editor: '編集者', viewer: '閲覧者' };
 const message = (error) =>
   ({
@@ -337,6 +337,7 @@ function Manage({ api, snapshot, user }) {
       if (action === 'delete') {
         sessionStorage.removeItem('sonae-account-draft-' + user.id);
         try {
+          localStorage.removeItem(STORAGE_KEY + '-notification-visit');
           localStorage.setItem('sonae-account-session-change', String(Date.now()));
         } catch {}
         location.reload();
