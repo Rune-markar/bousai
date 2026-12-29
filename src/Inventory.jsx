@@ -173,6 +173,12 @@ export function Inventory({ openShopping, openData = false, query, setQuery, cat
   };
   const remove = (id) => {
     const item = summary.rows.find((entry) => entry.id === id);
+    const awaitingReceipt = state.householdTools.shopping.some((row) =>
+      row.key === 'stock:' + item.productId && row.checked && row.count > 0);
+    if (awaitingReceipt && !summary.rows.some((row) => row.id !== id && row.productId === item.productId)) {
+      setToast('購入済みの商品です。買い物で入庫するか、購入済みのチェックを外してください');
+      return;
+    }
     if (!window.confirm(`${lotLabel(item)}を削除しますか？履歴には削除記録が残ります。`)) return;
     const productTarget = summary.rows.filter((entry) => entry.productId === item.productId).reduce((sum, entry) => sum + Math.max(0, Number(entry.target) || 0), 0);
     const remaining = rawRows().filter((entry) => entry.id !== id);
@@ -711,9 +717,9 @@ function inventoryItemForm(source = null, { newLot = false, suggestedQuantity, p
     quantity: newLot && Number.isFinite(proposedQuantity) ? Math.max(0, proposedQuantity) : source.quantity,
     target: Number.isFinite(Number(productTarget)) ? Math.max(0, Number(productTarget)) : source.target,
     price: source.price,
-    expiry: newLot ? '' : source.expiry,
+    expiry: newLot ? source.receiptExpiry || '' : source.expiry,
     expiryKind: newLot ? 'unknown' : normalizeExpiryKind(source.expiryKind),
-    expiryMode: newLot ? 'unknown' : source.expiry ? 'dated' : source.expiryMode === 'no-date-confirmed' ? 'no-date-confirmed' : 'unknown',
+    expiryMode: newLot ? (source.receiptExpiry ? 'dated' : 'unknown') : source.expiry ? 'dated' : source.expiryMode === 'no-date-confirmed' ? 'no-date-confirmed' : 'unknown',
     note: source.note || '',
     barcode: source.barcode || '',
     brand: source.brand || '',

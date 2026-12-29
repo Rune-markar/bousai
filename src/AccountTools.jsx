@@ -323,9 +323,16 @@ function Board({ user, api, snapshot }) {
 function Manage({ api, snapshot, user }) {
   const [info, show] = useState(),
     [status, notice] = useState(''),
-    [exported, save] = useState(false);
+    [exported, save] = useState(null);
+  const canReplace = !!exported && exported === snapshot.current && !exported.dirty;
+  const needsExport = () => {
+    if (exported && exported === snapshot.current && !exported.dirty) return false;
+    notice('保存完了後に最新の個人データを出力してください。');
+    return true;
+  };
   async function run(action, values = {}) {
     try {
+      if ((action === 'backup' || action === 'delete') && needsExport()) return;
       const data = await api('manage', { action, ...values });
       if (action === 'delete') {
         sessionStorage.removeItem('sonae-account-draft-' + user.id);
@@ -337,7 +344,7 @@ function Manage({ api, snapshot, user }) {
       }
       if (action === 'backup') {
         const current = snapshot.current;
-        if (current.dirty) return notice('保存が完了してから復元してください');
+        if (needsExport()) return;
         const state = parseStateData(JSON.stringify(data.state));
         if (
           !confirm(
@@ -398,17 +405,19 @@ function Manage({ api, snapshot, user }) {
           <button
             onClick={() => {
               download('sonae-export.json', JSON.stringify(snapshot.current.state), 'application/json');
-              save(true);
+              save(snapshot.current);
+              notice('');
             }}
           >
             個人データを出力
           </button>
+          {exported && !canReplace && <p>保存完了後に最新の個人データを出力してください。</p>}
           {info.backups.map((r) => (
             <div key={r.revision} className="ops-row">
               <span>
                 {new Date(r.updatedAt).toLocaleString('ja-JP')}　世代 {r.revision}
               </span>
-              <button disabled={!exported} onClick={() => run('backup', { revision: r.revision })}>
+              <button disabled={!canReplace} onClick={() => run('backup', { revision: r.revision })}>
                 復元
               </button>
             </div>
@@ -429,7 +438,7 @@ function Manage({ api, snapshot, user }) {
                 本人の復旧コード
                 <input type="password" name="code" required autoComplete="off" />
               </label>
-              <button disabled={!exported}>退会する</button>
+              <button disabled={!canReplace}>退会する</button>
             </form>
           </details>
         </>

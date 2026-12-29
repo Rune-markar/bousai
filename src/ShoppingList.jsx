@@ -1,21 +1,23 @@
 import { useMemo, useState } from 'react';
 import { monthReport, withinBudget, alternatives } from './insights.js';
 import { updateOps } from './operations.js';
-import { householdShopping, receiveLot } from './shopping.js';
+import { householdShopping, receiptRows, receiveLot } from './shopping.js';
 import { FamilyShare } from './FamilyShare.jsx';
 
 const gap = ({ key, missing }) =>
   key === 'water' ? missing / 1000 + 'L' : Math.ceil(missing) + (key === 'food' ? 'g相当' : '回分');
 const category = { water: 'water', food: 'food', toilet: 'hygiene' };
 export function ShoppingList({ state, summary, projection, today, setModal, setState, setToast }) {
-  const { rows, unmatched: gaps } = useMemo(
+  const { rows: candidates, unmatched: gaps } = useMemo(
     () => householdShopping(state, summary, projection, today),
     [state, summary, projection, today],
   );
   const [blank, change] = useState('');
   const saved = new Map((state.householdTools?.shopping || []).map((r) => [r.key, r]));
+  const rows = receiptRows(candidates, summary.rows, saved.values());
   const owner = (r) => saved.get(r.key)?.owner || '';
-  const amount = (r) => Math.min(Math.ceil(r.quantity), saved.get(r.key)?.count ?? Math.ceil(r.quantity));
+  const amount = (r) =>
+    r.waiting || Math.min(Math.ceil(r.quantity), saved.get(r.key)?.count ?? Math.ceil(r.quantity));
   const unmatched = gaps
     .map((g) => {
       const r = rows.find((row) => row.key === 'plan:' + g.key);
@@ -43,7 +45,8 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
     });
   }
   const patch = (r, data) => save([[r, data]]);
-  const checked = rows.filter((r) => saved.get(r.key)?.checked && amount(r) > 0 && r.lot);
+  const checked = rows.filter((r) => r.waiting);
+  const toBuy = rows.filter((r) => !r.waiting);
   function receive() {
     if (!confirm(checked.length + '件を入力した期限・単価で一括入庫しますか？')) return;
     let next = state;
@@ -79,15 +82,15 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
     setState(() => next);
     setToast('チェックした商品を入庫しました');
   }
-  const lines = rows
+  const lines = toBuy
     .filter(amount)
     .map((r) => r.name + '　' + amount(r) + r.unit + (owner(r) ? ' ／ 担当 ' + owner(r) : ''));
   function saveAssignments() {
     save(rows.map((r) => [r, {}]));
     setToast('今日の購入数と担当を保存しました');
   }
-  const total = rows.reduce((sum, r) => sum + price(r) * amount(r), 0);
-  const missingPrice = rows.some((r) => amount(r) && !price(r));
+  const total = (items) => items.reduce((sum, r) => sum + price(r) * amount(r), 0).toLocaleString();
+  const missingPrice = (items) => items.some((r) => amount(r) && !price(r));
   return (
     <div className="shopping-list">
       <h2 tabIndex={-1}>わが家の買い物</h2>
@@ -113,9 +116,17 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
           残予算で数量を提案（優先度・単価順）
         </button>
         {!!checked.length && (
+          <p>
+            未入庫分の金額　{total(checked)}円{missingPrice(checked) && '（単価未登録分を除く）'}。
+            入庫後に今月の購入額に加わります。数量を直すには購入済みのチェックを外してください。
+          </p>
+        )}
+        {!!checked.length && (
           <button
             disabled={checked.some(
-              (r) => ['water', 'food'].includes(r.lot.category) && !saved.get(r.key).expiry,
+              (r) =>
+                r.lot.needsVerification ||
+                (['water', 'food'].includes(r.lot.category) && !saved.get(r.key).expiry),
             )}
             onClick={receive}
           >
@@ -158,9 +169,10 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
         <article key={r.key}>
           <div>
             <strong>
-              {r.name}　あと{Math.ceil(r.quantity)}
+              {r.name}　{r.waiting ? '購入済み・未入庫 ' + r.waiting : 'あと' + Math.ceil(r.quantity)}
               {r.unit}
             </strong>
+            {r.waiting && r.lot.needsVerification && <small>実物を確認し、個別に入庫してください。</small>}
             {!!saved.get(r.key)?.nextCount && (
               <small>
                 入庫後の購入予定　{saved.get(r.key).nextCount}
@@ -174,13 +186,14 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
                 <label>
                   <input
                     type="checkbox"
-                    disabled={!amount(r) || r.lot.needsVerification}
-                    checked={!!saved.get(r.key)?.checked}
+                    disabled={!r.waiting && (!amount(r) || r.lot.needsVerification)}
+                    checked={!!r.waiting}
                     onChange={(e) =>
                       patch(r, {
                         checked: e.target.checked,
-                        ...(!e.target.checked
-                          ? {
+                        ...(e.target.checked
+                          ? { count: amount(r), price: price(r) }
+                          : {
                               count: Math.min(
                                 Math.ceil(r.quantity),
                                 amount(r) + (saved.get(r.key)?.nextCount || 0),
@@ -188,14 +201,13 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
                               price: saved.get(r.key)?.nextPrice ?? price(r),
                               nextCount: undefined,
                               nextPrice: undefined,
-                            }
-                          : {}),
+                            }),
                       })
                     }
                   />
                   購入済み
                 </label>
-                {saved.get(r.key)?.checked && (
+                {!!r.waiting && (
                   <>
                     <label>
                       新しい期限
@@ -241,8 +253,9 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
               aria-label={r.name + 'の購入数'}
               type="number"
               min="0"
-              max={Math.ceil(r.quantity)}
-              value={blank === r.key ? '' : amount(r)}
+              disabled={!!r.waiting}
+              max={r.waiting || Math.ceil(r.quantity)}
+              value={!r.waiting && blank === r.key ? '' : amount(r)}
               onChange={(e) => {
                 change(e.target.value === '' ? r.key : '');
                 patch(r, {
@@ -272,6 +285,7 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
                       ...r.lot,
                       price: price(r),
                       purchaseFrom: saved.get(r.key)?.store ?? r.lot.purchaseFrom,
+                      receiptExpiry: r.waiting ? saved.get(r.key)?.expiry : undefined,
                     }
                   : {
                       name: r.name,
@@ -289,7 +303,7 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
               })
             }
           >
-            購入して入庫
+            {r.waiting ? '個別に入庫' : '購入して入庫'}
           </button>
         </article>
       ))}
@@ -307,10 +321,10 @@ export function ShoppingList({ state, summary, projection, today, setModal, setS
         </article>
       ))}
       {!rows.length && !unmatched.length && <p>購入候補はありません</p>}
-      {!!rows.length && (
+      {!!toBuy.length && (
         <p>
-          <b>今回の概算　{total.toLocaleString()}円</b>
-          {missingPrice && '（単価未登録分を除く）'}
+          <b>未購入分の概算　{total(toBuy)}円</b>
+          {missingPrice(toBuy) && '（単価未登録分を除く）'}
         </p>
       )}
       {!!rows.length && <button onClick={saveAssignments}>今日の購入数と担当を保存</button>}

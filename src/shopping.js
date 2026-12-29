@@ -138,8 +138,11 @@ export function receiveLot(
               portableToiletUnitUses(created) === template.toiletUsesPerUnit);
       const key = samePack && !shopping.has('stock:' + productId) ? 'stock:' + productId : shoppingKey;
       if (unreceived) shopping.set(key, { ...entry, key, count: unreceived });
-      else if (count)
-        shopping.set(key, { ...meta, key, checked: false, count, price: nextPrice ?? entry.price });
+      else if (count) {
+        // Store and expiry describe the received batch only.
+        const { store, expiry, ...plan } = meta;
+        shopping.set(key, { ...plan, key, checked: false, count, price: nextPrice ?? entry.price });
+      }
     }
     householdTools = { ...householdTools, shopping: [...shopping.values()] };
   }
@@ -280,4 +283,23 @@ export function householdShopping(state, summary, projection, today) {
       );
   }
   return { rows: [...products.values()], unmatched };
+}
+
+
+// A receipt is a record of what was bought. A new stocktake, a different
+// recommendation or a shorter target must never reduce it to today's gap.
+export function receiptRows(rows, lots, shopping) {
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const templates = new Map(lots.map((lot) => ['stock:' + lot.productId, lot]));
+  for (const entry of shopping) {
+    if (!entry.checked || !entry.count || !entry.key.startsWith('stock:')) continue;
+    const row = byKey.get(entry.key);
+    const lot = row?.lot || templates.get(entry.key);
+    if (!lot) continue;
+    byKey.set(entry.key, {
+      ...(row || { key: entry.key, lot, name: lot.name, unit: lot.unit, quantity: 0, requests: [], reasons: [] }),
+      waiting: entry.count,
+    });
+  }
+  return [...byKey.values()];
 }

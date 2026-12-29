@@ -53,6 +53,10 @@ export function OfflineCard() {
 export function Crisis({ state, setState, today, summary, setPage }) {
   const [fields, select] = useState([]),
     [message, notify] = useState('');
+  const [usage, reportUsage] = useState('');
+  const [lotId, selectLot] = useState('');
+  const stocked = summary.rows.filter((r) => r.quantity > 0);
+  const selected = stocked.find((r) => r.id === lotId);
   const data = {
     連絡先: [state.contact.name, state.contact.phone].filter(Boolean).join(' '),
     '避難先・集合場所': placeSummary(state.contact).description,
@@ -76,13 +80,21 @@ export function Crisis({ state, setState, today, summary, setPage }) {
   const text = [today + ' 保存時点', ...fields.map((f) => f + '\n' + (data[f] || '未登録'))].join('\n\n');
   function consume(e) {
     e.preventDefault();
-    const f = new FormData(e.target),
-      n = Number(f.get('amount')),
-      lot = state.inventory.find((r) => r.id === f.get('lot'));
-    if (!lot || !(n > 0 && n <= lot.quantity)) return notify('残量以内で入力してください');
-    if (!confirm(lot.name + 'を' + n + lot.unit + '消費した記録を残しますか？')) return;
+    const n = Number(new FormData(e.target).get('amount'));
+    const lot = state.inventory.find((r) => r.id === selected?.id);
+    if (!lot || !(n > 0 && n <= lot.quantity)) return reportUsage('残量以内で入力してください');
+    const detail = [
+      lot.name,
+      lot.location,
+      lot.expiry,
+      (selected.isExpired || selected.needsVerification) && '要確認',
+    ]
+      .filter(Boolean)
+      .join(' ／ ');
+    if (!confirm(detail + ' を' + n + lot.unit + '消費した記録を残しますか？')) return;
+    const remaining = Number((lot.quantity - n).toPrecision(15));
     const inventory = allocateInventoryTargets(
-      state.inventory.map((r) => (r.id === lot.id ? { ...r, quantity: r.quantity - n } : r)),
+      state.inventory.map((r) => (r.id === lot.id ? { ...r, quantity: remaining } : r)),
       today,
       new Set([lot.productId]),
     );
@@ -94,7 +106,11 @@ export function Crisis({ state, setState, today, summary, setPage }) {
         500,
       ),
     });
-    notify('記録しました。取消は在庫の履歴から行えます。');
+    selectLot('');
+    e.target.reset();
+    reportUsage(
+      lot.name + 'を' + n + lot.unit + '使用。残り' + remaining + lot.unit + '。備蓄の履歴から取り消せます。',
+    );
   }
   return (
     <section className="ops emergency">
@@ -121,27 +137,39 @@ export function Crisis({ state, setState, today, summary, setPage }) {
         )}
         日・トイレ {formatDays(summary.toiletDays)}日
       </p>
-      <form onSubmit={consume}>
-        <label>
-          使用した備蓄
-          <select name="lot" required>
-            {summary.rows
-              .filter((r) => r.quantity > 0)
-              .map((r) => (
+      {stocked.length === 0 ? (
+        <p>使用を記録できる備蓄がありません。備蓄画面で在庫を確認してください。</p>
+      ) : (
+        <form onSubmit={consume}>
+          <label>
+            使用した備蓄
+            <select
+              name="lot"
+              required
+              value={selected?.id || ''}
+              onChange={(event) => {
+                selectLot(event.target.value);
+                reportUsage('');
+              }}
+            >
+              <option value="">品名・保管場所・期限を選択</option>
+              {stocked.map((r) => (
                 <option value={r.id} key={r.id}>
                   {r.name} {r.location} {r.expiry} 残り{r.quantity}
                   {r.unit}
                   {r.isExpired || r.needsVerification ? ' 要確認' : ''}
                 </option>
               ))}
-          </select>
-        </label>
-        <label>
-          使用量
-          <input required name="amount" type="number" min="0" step="any" defaultValue="1" />
-        </label>
-        <button>使用を記録して再計算</button>
-      </form>
+            </select>
+          </label>
+          <label>
+            使用量{selected && '（残り' + selected.quantity + selected.unit + '）'}
+            <input required name="amount" type="number" min="0" step="any" defaultValue="1" />
+          </label>
+          <button disabled={!selected}>使用を記録して再計算</button>
+        </form>
+      )}
+      <p role="status">{usage}</p>
       <button onClick={() => setPage('supplies')}>避難先別の持ち物と家族の条件</button>
       <h2>通信が途切れる前に</h2>
       <p>
@@ -162,6 +190,11 @@ export function Crisis({ state, setState, today, summary, setPage }) {
         disabled={!fields.length}
         onClick={() => {
           try {
+            if (
+              saved() &&
+              !confirm('このブラウザの緊急カードを上書きしますか？選ばなかった項目はカードから消えます。')
+            )
+              return;
             localStorage.setItem(key, JSON.stringify({ text }));
             window.dispatchEvent(new Event('sonae-card'));
             notify('この端末に緊急カードを保存しました');

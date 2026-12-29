@@ -9,8 +9,18 @@ export async function accountRequest(path, { userId, ...options } = {}) {
     credentials: 'same-origin', ...options,
     headers: { 'Content-Type': 'application/json', ...(userId ? { 'X-Sonae-User': userId } : {}), ...options.headers },
   });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(body.error || 'request_failed'), { status: response.status });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw Object.assign(new Error(body?.error || 'request_failed'), { status: response.status });
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('invalid_response');
+  if (path === 'data') {
+    if (body.userId !== userId || !Number.isSafeInteger(body.revision) || body.revision < 0)
+      throw new Error('invalid_response');
+    if (options.method === 'PUT') {
+      if (body.revision !== JSON.parse(options.body).revision + 1) throw new Error('invalid_response');
+    } else if (body.revision === 0 ? body.state !== null : !body.state) {
+      throw new Error('invalid_response');
+    }
+  }
   return body;
 }
 const messageFor = (error) => error?.name === 'NotAllowedError' ? '端末での確認がキャンセルされました。もう一度お試しください。'
@@ -34,11 +44,21 @@ export default function AccountGate() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const supported = browserSupportsWebAuthn() && window.isSecureContext;
+  const statusRequest = useRef(0);
   const refresh = useCallback(async () => {
-    try { setSession(await accountRequest('status')); setError(''); }
-    catch { setSession((current) => current?.user && current.expiresAt > Date.now() ? current : { user: null }); setError('接続できません。通信を確認して再接続してください。'); }
+    const id = ++statusRequest.current;
+    try {
+      const next = await accountRequest('status');
+      if (id !== statusRequest.current) return;
+      if (next.user !== null && (!next.user?.id || !Number.isFinite(next.expiresAt))) throw new Error('invalid_response');
+      setSession(next); setError('');
+    } catch {
+      if (id !== statusRequest.current) return;
+      setSession((current) => current?.user && current.expiresAt > Date.now() ? current : { user: null });
+      setError('接続できません。通信を確認して再接続してください。');
+    }
   }, []);
-  const lost = useCallback(() => { setRecoveryCode(''); setSession({ user: null }); setError('ログインし直してください。未送信の変更はこのタブに残っています。'); }, []);
+  const lost = useCallback(() => { statusRequest.current++; setRecoveryCode(''); setSession({ user: null }); setError('ログインし直してください。未送信の変更はこのタブに残っています。'); }, []);
   useEffect(() => {
     refresh();
     const check = () => { if (!busyRef.current && document.visibilityState === 'visible') refresh(); };
@@ -57,6 +77,7 @@ export default function AccountGate() {
   const announce = () => { try { localStorage.setItem('sonae-account-session-change', `${Date.now()}-${Math.random()}`); } catch { /* Each request also checks the account. */ } };
   const perform = async (action) => {
     if (busyRef.current) return;
+    statusRequest.current++;
     busyRef.current = true; setBusy(true); setError('');
     try {
       if (action === 'logout') {
@@ -128,25 +149,28 @@ export function AccountWorkspace({ user, onAuthLost }) {
   const timer = useRef(null);
   const sending = useRef(false);
   const lastRaw = useRef('');
+  const loadRequest = useRef(0);
   const load = useCallback(async (useServer = false) => {
+    const requestId = ++loadRequest.current;
     stopped.current = false; setProblem(''); setNotice('読み込んでいます…');
     try {
       const remote = await accountRequest('data', { userId: user.id });
-      if (!alive.current) return;
+      if (!alive.current || requestId !== loadRequest.current) return;
       const raw = sessionStorage.getItem(key);
-      const cached = raw ? JSON.parse(raw) : null;
-      if (cached?.dirty && !useServer && cached.revision !== remote.revision) {
+      const cached = raw && !useServer ? JSON.parse(raw) : null;
+      if (cached?.dirty && cached.revision !== remote.revision) {
         snapshot.current = cached; stopped.current = true; setProblem('conflict'); setNotice('別端末に新しい保存があります。未送信の変更を保存してから、サーバーのデータを開いてください。'); return;
       }
-      const source = cached?.dirty && !useServer ? cached : { revision: remote.revision, state: remote.state, dirty: !remote.state };
-      const next = { ...source, state: source.state ? parseStateData(JSON.stringify(source.state)) : createDefaultState() };
+      const source = cached?.dirty ? cached : { revision: remote.revision, state: remote.state, dirty: !remote.state };
+      const next = { ...source, state: source.state === null && !cached?.dirty
+        ? createDefaultState() : parseStateData(source.state) };
       snapshot.current = next;
       sessionStorage.setItem(key, JSON.stringify(next));
       configureAccountStorage(user.id);
       lastRaw.current = next.dirty ? '' : JSON.stringify(next.state);
       setInitial(next.state); setNotice(next.dirty ? '未送信の変更があります' : 'サーバーに保存済み');
     } catch (error) {
-      if (!alive.current) return;
+      if (!alive.current || requestId !== loadRequest.current) return;
       if (error.status === 401 || error.message === 'account_changed') { onAuthLost(); return; }
       stopped.current = true; setProblem('load'); setNotice(error.message === 'future-schema' ? '新しい形式の保存データです。アプリを更新してから開いてください。' : 'データを読み込めません。通信とブラウザの保存設定を確認してください。');
     }
@@ -159,7 +183,16 @@ export function AccountWorkspace({ user, onAuthLost }) {
       const result = await accountRequest('data', { userId: user.id, method: 'PUT', body: JSON.stringify({ revision: sent.revision, state: sent.state }) });
       if (!alive.current) return;
       const next = { ...snapshot.current, revision: result.revision, dirty: snapshot.current !== sent };
-      snapshot.current = next; sessionStorage.setItem(key, JSON.stringify(next));
+      snapshot.current = next;
+      try { sessionStorage.setItem(key, JSON.stringify(next)); }
+      catch {
+        if (next.dirty) {
+          stopped.current = true; setProblem('save');
+          setNotice('このタブにも保存できません。変更をファイルへ保存してください。');
+          return;
+        }
+        try { sessionStorage.removeItem(key); } catch { /* The server has acknowledged this revision. */ }
+      }
       if (alive.current) { setProblem(''); setNotice(next.dirty ? '未送信の変更があります' : 'サーバーに保存済み'); }
     } catch (error) {
       if (!alive.current) return;
@@ -170,13 +203,20 @@ export function AccountWorkspace({ user, onAuthLost }) {
         setNotice('保存できる容量（2MiB）を超えました。このタブの変更を保存してから写真などを減らし、再試行してください。');
         return;
       }
-      setProblem(error.status === 409 ? 'conflict' : 'save');
+      const disconnected = !error.status && error instanceof TypeError;
+      setProblem(error.status === 409 ? 'conflict' : disconnected ? 'offline' : 'save');
       setNotice(error.status === 409 ? '別端末の変更と競合しました。このタブの変更を保存してからサーバーのデータを読み直してください。' : 'サーバーに未送信です。このタブを閉じず、接続後に再送信してください。');
     } finally {
       sending.current = false;
       if (alive.current && !stopped.current && snapshot.current?.dirty) timer.current = setTimeout(() => flush(), 400);
     }
   }, [key, user.id, onAuthLost]);
+  useEffect(() => {
+    if (problem !== 'offline') return;
+    const reconnect = () => { stopped.current = false; flush(); };
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, [problem, flush]);
   useEffect(() => {
     alive.current = true; load();
     const unload = (event) => { if (snapshot.current?.dirty) { event.preventDefault(); event.returnValue = ''; } };
